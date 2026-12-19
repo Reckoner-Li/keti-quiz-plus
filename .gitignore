@@ -1,0 +1,29 @@
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*~
+
+# 本地依赖与构建输出
+node_modules/
+dist/
+build/
+
+# 日志和临时备份
+*.log
+*.tmp
+*.bak
+*.old
+
+# 密钥和本机环境配置，别提交
+.env
+.env.*
+*.key
+*.pem
+
+# 本地截图、测试产物和压缩包
+screenshots/
+*.zip
