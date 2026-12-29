@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <meta name="keti-build" content="source">
-  <meta name="description" content="刻题：人工智能与计算科学A 题库与词刻式滚动刷题。新学、滚动强化、结课复习，让每一道题滚到不会忘。">
-  <title>刻题 · 人工智能与计算科学A 刷题</title>
+  <meta name="keti-build" content="1.9.0">
+  <meta name="description" content="刻题：多科目题库与词刻式滚动刷题。背知识、滚动强化、结课复习，让每一道题滚到不会忘。">
+  <title>刻题 · 刷题与背知识</title>
   <link rel="icon" type="image/png" href="assets/icon.png">
   <link rel="apple-touch-icon" href="assets/icon-touch.png">
   <link rel="stylesheet" href="assets/fonts.css">
@@ -20,9 +20,14 @@
         <span class="brand-mark" aria-hidden="true"><img src="assets/icon.png" width="32" height="32" alt=""></span>
         <span class="brand-text">
           <span class="brand-name">刻题</span>
-          <span class="brand-scope">人工智能与计算科学A</span>
+          <span class="brand-scope">刷题与背知识</span>
         </span>
       </a>
+      <button class="course-switcher" type="button" data-action="open-course-switch" aria-haspopup="dialog" aria-label="切换科目">
+        <span class="course-switcher-tag">科目</span>
+        <span class="course-switcher-name" id="course-switcher-name">人工智能与计算科学A</span>
+        <span class="course-switcher-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5.5 6.5 6.5L9 18.5"/></svg></span>
+      </button>
       <nav class="nav" aria-label="功能导航">
         <a class="nav-item" href="#/learn" data-nav="learn"><span class="nav-ico" aria-hidden="true"></span><span>背知识</span></a>
         <a class="nav-item" href="#/home" data-nav="home"><span class="nav-ico" aria-hidden="true"></span><span>首页</span></a>
@@ -37,9 +42,9 @@
       <div class="sidebar-bottom">
         <div class="local-note">
           <span class="local-dot" aria-hidden="true"></span>
-          <div><strong>本地保存</strong><span>进度只保存在此浏览器中，无需登录。</span></div>
+          <div><strong>本地保存</strong><span>进度存在本机；换设备可用“学习数据”里的导出与导入。</span></div>
         </div>
-        <div class="sidebar-version">题库 1.6.1 · 89 条知识点 · 714 题</div>
+        <div class="sidebar-version">题库 1.9.0</div>
       </div>
     </aside>
 
@@ -66,6 +71,9 @@
   </noscript>
   <script src="assets/data/questions.js"></script>
   <script src="assets/data/knowledge.js"></script>
+  <script src="assets/data/mech-questions.js"></script>
+  <script src="assets/data/mech-knowledge.js"></script>
+  <script src="assets/data/courses.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>

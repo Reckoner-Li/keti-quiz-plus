@@ -1,45 +1,46 @@
 /* ==========================================================================
-   刻题 · 人工智能与计算科学A 刷题
-   Vanilla JS SPA · data in assets/questions.js (generated from 题库.json)
+   刻题 · 多科目刷题与背知识
+   Vanilla JS SPA · 数据在 assets/data/ 下，按科目分开
    ========================================================================== */
 (function () {
   'use strict';
 
-  var DATA = window.QUIZ_DATA;
-  if (!DATA || !Array.isArray(DATA.questions)) {
-    var v = document.getElementById('view');
-    if (v) v.innerHTML = '<div class="empty-panel"><div class="empty-well"><span>题库数据没有加载成功。请确认 assets/questions.js 与 index.html 在同一目录下。</span></div></div>';
-    return;
-  }
-
-  // 内置题库保持原样，导入的题放在单独的 localStorage 里，和内置题合并后重建索引。
-  var BASE_QUESTIONS = DATA.questions.slice();
-  var BASE_CATS = DATA.categories.map(function (c) {
-    return Object.assign({}, c, { counts: Object.assign({}, c.counts || {}) });
-  });
+  var APP_VERSION = '1.9.0';
+  var BUILTIN_COURSES = [];
+  var CUSTOM_COURSES = [];
+  var CURRENT_COURSE = null;
+  var DATA = null;
+  var BASE_QUESTIONS = [];
+  var BASE_CATS = [];
   var CUSTOM_STORE_KEY = 'keti_custom_questions_v1';
   var CUSTOM_QUESTIONS = [];
   var IMPORTED_CAT_ID = 'imported';
-  var QUESTIONS = BASE_QUESTIONS.slice();
-  var QMAP = new Map(QUESTIONS.map(function (q) { return [q.id, q]; }));
-  var CATS = BASE_CATS.map(function (c) {
-    return Object.assign({}, c, { counts: Object.assign({}, c.counts || {}) });
-  });
-  var CATMAP = new Map(CATS.map(function (c) { return [c.id, c]; }));
-  var META = DATA.meta;
-  var TOTAL = QUESTIONS.length;
-  var KNOW_DATA = window.KNOWLEDGE_DATA || { meta: { total: 0 }, categories: [], cards: [] };
-  var KCARDS = Array.isArray(KNOW_DATA.cards) ? KNOW_DATA.cards : [];
-  var KMAP = new Map(KCARDS.map(function (c) { return [c.id, c]; }));
-  var KCATS = Array.isArray(KNOW_DATA.categories) ? KNOW_DATA.categories : [];
-  var KCATMAP = new Map(KCATS.map(function (c) { return [c.id, c]; }));
-  var KTOTAL = KCARDS.length;
+  var QUESTIONS = [];
+  var QMAP = new Map();
+  var CATS = [];
+  var CATMAP = new Map();
+  var META = {};
+  var TOTAL = 0;
+  var KNOW_DATA = { meta: { total: 0 }, categories: [], cards: [] };
+  var KCARDS = [];
+  var KMAP = new Map();
+  var KCATS = [];
+  var KCATMAP = new Map();
+  var KTOTAL = 0;
+  var COURSE_STORE_KEY = 'keti_courses_v1';
+  var ACTIVE_COURSE_KEY = 'keti_active_course_v1';
+  var DEFAULT_COURSE_ID = 'ai';
+  var BACKUP_TYPE = 'keti-learning-backup';
+  var BACKUP_VERSION = 2;
   var TYPE = {
     single: { label: '单选题', short: '单选' },
+    multi: { label: '多选题', short: '多选' },
     judge: { label: '判断题', short: '判断' },
     fill: { label: '填空题', short: '填空' },
     short: { label: '计算 / 主观题', short: '主观' }
   };
+  var OPTION_LETTERS = 'ABCDEF';
+  function optionLetter(i) { return OPTION_LETTERS.charAt(i) || String(i + 1); }
   var LEVELS = { 1: '基础', 2: '进阶', 3: '挑战' };
   var BANK_LEVEL_KEYS = ['all', '1', '2', '3'];
   var UNIT_SIZES = [5, 10, 15, 20];
@@ -50,7 +51,10 @@
   var AI_API_MODEL = 'deepseek-chat';
   var AI_KEY_STORE = 'keti_ai_key_v1';
   var AI_WINDOW_NAME = 'keti_deepseek_popup';
-  var AI_SYSTEM_PROMPT = '你是“刻题”学习网站里的答疑助手，服务对象是复习《人工智能与计算科学A》的本科生。回答用中文，先给结论再解释，概念准确、例子简短；不确定时说明以课程教材和真题为准。';
+  function aiSystemPrompt() {
+    var name = CURRENT_COURSE ? CURRENT_COURSE.name : '本科课程';
+    return '你是“刻题”学习网站里的答疑助手，服务对象是复习《' + name + '》的本科生。回答用中文，先给结论再解释，概念准确、例子简短；不确定时说明以课程教材和真题为准。';
+  }
   var THEME_PRESETS = [
     { name: '墨绿', color: '#1b6e66' },
     { name: '黛蓝', color: '#2f5d8a' },
@@ -86,6 +90,7 @@
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     refresh: '<path d="M20 11.2A8 8 0 0 0 5.6 6.7L4 8.3M4 4.2v4.1h4.1M4 12.8a8 8 0 0 0 14.4 4.5L20 15.7M20 19.8v-4.1h-4.1"/>',
+    switch: '<path d="M4 8h13M13.6 4.5 17.1 8l-3.5 3.5M20 16H7M10.4 12.5 6.9 16l3.5 3.5"/>',
     arrowLeft: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
     note: '<path d="M5 4.5h9.5l4.5 4.5v10.5H5z"/><path d="M14.5 4.5V9H19M8.2 12.4h7.6M8.2 15.9h5.3"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -95,7 +100,20 @@
   function svg(name, cls) {
     return '<svg' + (cls ? ' class="' + cls + '"' : '') + ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON_PATHS[name] || '') + '</svg>';
   }
-  var MARK_SMALL = '<span class="brand-mark" aria-hidden="true"><img src="assets/icon.png" width="28" height="28" alt=""></span>';
+  var INLINE_ASSETS = null;
+  function assetUrl(p) {
+    if (!p || typeof p !== 'string') return '';
+    if (INLINE_ASSETS === null) {
+      var el = document.getElementById('keti-inline-assets');
+      if (el) {
+        try { INLINE_ASSETS = JSON.parse(el.textContent || '{}'); } catch (e) { INLINE_ASSETS = {}; }
+      } else {
+        INLINE_ASSETS = window.__KETI_INLINE_ASSETS__ || {};
+      }
+    }
+    return Object.prototype.hasOwnProperty.call(INLINE_ASSETS, p) ? INLINE_ASSETS[p] : p;
+  }
+  var MARK_SMALL = '<span class="brand-mark" aria-hidden="true"><img src="' + assetUrl('assets/icon.png') + '" width="28" height="28" alt=""></span>';
 
   /* ---------------------------------------------------------------------
      Utilities
@@ -321,7 +339,7 @@
   function normalizeImportedQuestion(raw, index, forStore) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('题目必须是 JSON 对象');
     var type = String(raw.type || '').trim().toLowerCase();
-    if (!TYPE[type]) throw new Error('type 必须是 single、judge、fill、short 之一');
+    if (!TYPE[type]) throw new Error('type 必须是 single、multi、judge、fill、short 之一');
     var stem = typeof raw.stem === 'string' ? raw.stem.trim() : '';
     if (!stem) throw new Error('缺少题干 stem');
     if (stem.length > 4000) throw new Error('题干太长（上限 4000 字）');
@@ -332,22 +350,57 @@
       sources: [{ code: 'IMP', label: '外部导入', no: '' }]
     };
     q.topic = typeof raw.topic === 'string' && raw.topic.trim() ? raw.topic.trim().slice(0, 80) : '导入题目';
-    if (type === 'single') {
-      if (!Array.isArray(raw.options) || raw.options.length < 2 || raw.options.length > 4) throw new Error('single 题的 options 需要 2 到 4 个选项');
-      var opts = raw.options.map(function (o) {
-        if (typeof o !== 'string' || !o.trim()) throw new Error('选项中不能有空白项');
-        return o.trim().slice(0, 500);
+    if (typeof raw.image === 'string' && raw.image.trim()) q.image = raw.image.trim().slice(0, 2000);
+    if (type === 'single' || type === 'multi') {
+      if (!Array.isArray(raw.options) || raw.options.length < 2 || raw.options.length > 6) throw new Error(type + ' 题的 options 需要 2 到 6 个选项');
+      var optImgs = [];
+      if (raw.optionImages != null) {
+        if (!Array.isArray(raw.optionImages)) throw new Error('optionImages 需要和 options 等长的数组');
+        if (raw.optionImages.length > raw.options.length) throw new Error('optionImages 不能比 options 更长');
+        raw.optionImages.forEach(function (s) { optImgs.push(typeof s === 'string' ? s.trim().slice(0, 2000) : ''); });
+        while (optImgs.length < raw.options.length) optImgs.push('');
+      }
+      var opts = raw.options.map(function (o, i) {
+        var text = typeof o === 'string' ? o.trim() : '';
+        if (!text && !optImgs[i]) throw new Error('第 ' + (i + 1) + ' 个选项既没有文字也没有图片');
+        return text.slice(0, 500);
       });
       var idx = -1, ans = raw.answer;
-      if (typeof ans === 'number' && Number.isInteger(ans)) idx = ans;
-      else if (typeof ans === 'string') {
-        var at = ans.trim();
-        if (/^[A-Da-d]$/.test(at)) idx = at.toUpperCase().charCodeAt(0) - 65;
-        else if (/^[0-9]+$/.test(at)) idx = parseInt(at, 10);
-        else idx = opts.indexOf(at);
+      if (type === 'single') {
+        if (typeof ans === 'number' && Number.isInteger(ans)) idx = ans;
+        else if (typeof ans === 'string') {
+          var at = ans.trim();
+          if (/^[A-Fa-f]$/.test(at)) idx = at.toUpperCase().charCodeAt(0) - 65;
+          else if (/^[0-9]+$/.test(at)) idx = parseInt(at, 10);
+          else idx = opts.indexOf(at);
+        }
+        if (idx < 0 || idx >= opts.length) throw new Error('single 题的 answer 需要是选项字母（如 "B"），且不能超出选项范围');
+        q.options = opts; q.answer = idx; q.answerText = opts[idx];
+      } else {
+        var list = Array.isArray(ans) ? ans.slice() : [ans];
+        if (typeof ans === 'string') {
+          var mt = ans.trim();
+          if (/^[A-Fa-f]{2,6}$/.test(mt)) list = mt.split('');
+          else if (/[,\s，;；|]/.test(mt)) list = mt.split(/[,\s，;；|]+/).filter(Boolean);
+        }
+        var picks = [];
+        list.forEach(function (item) {
+          var ii = -1;
+          if (typeof item === 'number' && Number.isInteger(item)) ii = item;
+          else if (typeof item === 'string') {
+            var s = item.trim();
+            if (/^[A-Fa-f]$/.test(s)) ii = s.toUpperCase().charCodeAt(0) - 65;
+            else if (/^[0-9]+$/.test(s)) ii = parseInt(s, 10);
+            else ii = opts.indexOf(s);
+          }
+          if (ii < 0 || ii >= opts.length) throw new Error('multi 题的 answer 需要是 2 到 6 个选项下标、字母（如 "AC" 或 ["A","C"]）或选项文字');
+          if (picks.indexOf(ii) < 0) picks.push(ii);
+        });
+        if (!picks.length) throw new Error('multi 题的 answer 至少要选一个选项');
+        picks.sort(function (a, b) { return a - b; });
+        q.options = opts; q.answer = picks; q.answerText = picks.map(function (i) { return optionLetter(i) + '. ' + opts[i]; }).join('；');
       }
-      if (idx < 0 || idx >= opts.length) throw new Error('single 题的 answer 需要是选项字母（如 "B"），且不能超出选项范围');
-      q.options = opts; q.answer = idx; q.answerText = opts[idx];
+      if (optImgs.some(function (s) { return !!s; })) q.optionImages = optImgs;
     } else if (type === 'judge') {
       var ji = parseJudgeAnswer(raw.answer);
       q.options = ['正确', '错误']; q.answer = ji; q.answerText = q.options[ji];
@@ -410,14 +463,14 @@
     QMAP = new Map(QUESTIONS.map(function (q) { return [q.id, q]; }));
     var byCat = {};
     QUESTIONS.forEach(function (q) {
-      var c = byCat[q.category] || (byCat[q.category] = { single: 0, judge: 0, fill: 0, short: 0, total: 0 });
+      var c = byCat[q.category] || (byCat[q.category] = { single: 0, multi: 0, judge: 0, fill: 0, short: 0, total: 0 });
       c[q.type] = (c[q.type] || 0) + 1; c.total += 1;
     });
     CATS = BASE_CATS.map(function (c) {
       var cc = byCat[c.id] || {};
       return Object.assign({}, c, {
         count: cc.total || 0,
-        counts: { single: cc.single || 0, judge: cc.judge || 0, fill: cc.fill || 0, short: cc.short || 0 }
+        counts: { single: cc.single || 0, multi: cc.multi || 0, judge: cc.judge || 0, fill: cc.fill || 0, short: cc.short || 0 }
       });
     });
     if (CUSTOM_QUESTIONS.length) {
@@ -425,13 +478,213 @@
       CATS.push({
         id: IMPORTED_CAT_ID, order: 99, name: '导入题目', short: '导入', desc: '自己从外部导入的题目，保存在当前浏览器里。',
         count: ic.total || 0,
-        counts: { single: ic.single || 0, judge: ic.judge || 0, fill: ic.fill || 0, short: ic.short || 0 }
+        counts: { single: ic.single || 0, multi: ic.multi || 0, judge: ic.judge || 0, fill: ic.fill || 0, short: ic.short || 0 }
       });
     }
     CATMAP = new Map(CATS.map(function (c) { return [c.id, c]; }));
     TOTAL = QUESTIONS.length;
     var sv = document.querySelector('.sidebar-version');
-    if (sv) sv.textContent = '题库 1.6.1 · ' + KTOTAL + ' 条知识点 · ' + TOTAL + ' 题';
+    if (sv) sv.textContent = '题库 ' + APP_VERSION + ' · ' + KTOTAL + ' 条知识点 · ' + TOTAL + ' 题';
+  }
+  function defaultQuizMeta(name) {
+    return {
+      title: '刻题 · ' + name + ' 刷题题库', course: name, version: '0.1', generatedAt: '', total: 0,
+      counts: {}, withExplain: 0, bySource: {}, sources: [], referenceDocs: [], revisions: [],
+      dedupe: { rawTotal: 0, finalTotal: 0, removed: 0 }
+    };
+  }
+  function defaultKnowledgeMeta(name) {
+    return { title: '刻题 · 背知识清单（' + name + '）', version: '0.1', generatedAt: '', total: 0, byCategory: {}, note: '' };
+  }
+  function normalizeQuizData(raw, name) {
+    raw = raw && typeof raw === 'object' ? raw : {};
+    var meta = Object.assign(defaultQuizMeta(name), raw.meta && typeof raw.meta === 'object' ? raw.meta : {});
+    meta.bySource = meta.bySource && typeof meta.bySource === 'object' && !Array.isArray(meta.bySource) ? meta.bySource : {};
+    meta.sources = Array.isArray(meta.sources) ? meta.sources : [];
+    meta.referenceDocs = Array.isArray(meta.referenceDocs) ? meta.referenceDocs : [];
+    meta.revisions = Array.isArray(meta.revisions) ? meta.revisions : [];
+    meta.dedupe = Object.assign({ rawTotal: 0, finalTotal: 0, removed: 0 }, meta.dedupe && typeof meta.dedupe === 'object' ? meta.dedupe : {});
+    var questions = Array.isArray(raw.questions) ? raw.questions.filter(function (q) { return q && typeof q === 'object' && q.id && q.type; }).map(function (q) { return Object.assign({}, q); }) : [];
+    var categories = Array.isArray(raw.categories) ? raw.categories.filter(function (c) { return c && typeof c === 'object' && c.id; }).map(function (c) { return Object.assign({}, c); }) : [];
+    var catIds = new Set(categories.map(function (c) { return c.id; }));
+    var maxOrder = categories.reduce(function (m, c) { return Math.max(m, Number(c.order) || 0); }, 0);
+    questions.forEach(function (q) {
+      q.category = String(q.category || 'general').trim() || 'general';
+      if (!catIds.has(q.category)) {
+        catIds.add(q.category);
+        categories.push({ id: q.category, order: ++maxOrder, name: '未分类', short: '其他', desc: '', count: 0 });
+      }
+    });
+    meta.total = questions.length;
+    return { meta: meta, categories: categories, questions: questions };
+  }
+  function normalizeKnowledgeData(raw, name) {
+    raw = raw && typeof raw === 'object' ? raw : {};
+    var meta = Object.assign(defaultKnowledgeMeta(name), raw.meta && typeof raw.meta === 'object' ? raw.meta : {});
+    var cards = Array.isArray(raw.cards) ? raw.cards.filter(function (c) { return c && typeof c === 'object' && c.id && c.title && Array.isArray(c.points); }).map(function (c) {
+      var out = Object.assign({}, c);
+      out.category = String(c.category || 'general').trim() || 'general';
+      out.title = String(c.title);
+      out.topic = String(c.topic == null ? '' : c.topic);
+      out.points = c.points.map(function (p) { return String(p); });
+      if (out.tip != null) out.tip = String(out.tip);
+      return out;
+    }) : [];
+    var categories = Array.isArray(raw.categories) ? raw.categories.filter(function (c) { return c && typeof c === 'object' && c.id; }).map(function (c) { return Object.assign({}, c, { id: String(c.id) }); }) : [];
+    meta.total = cards.length;
+    return { meta: meta, categories: categories, cards: cards };
+  }
+  function normalizeCourseDefinition(raw, builtin, fallbackId) {
+    if (!raw || typeof raw !== 'object') return null;
+    var name = String(raw.name || (raw.questions && raw.questions.meta && raw.questions.meta.course) || '').trim();
+    if (!name) return null;
+    var id = String(raw.id || fallbackId || '').trim();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
+    return {
+      id: id, name: name.slice(0, 60), short: String(raw.short || name.slice(0, 6)).trim().slice(0, 12),
+      builtin: !!builtin, createdAt: Number(raw.createdAt) || Date.now(),
+      questions: normalizeQuizData(raw.questions, name), knowledge: normalizeKnowledgeData(raw.knowledge, name)
+    };
+  }
+  function newCourseId() {
+    return 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+  }
+  function loadBuiltinCourses() {
+    var raw = Array.isArray(window.KETI_COURSES) ? window.KETI_COURSES : [];
+    if (!raw.length && window.QUIZ_DATA) {
+      raw = [{
+        id: 'ai', name: (window.QUIZ_DATA.meta && window.QUIZ_DATA.meta.course) || '默认科目',
+        questions: window.QUIZ_DATA, knowledge: window.KNOWLEDGE_DATA || null
+      }];
+    }
+    var out = [], seen = new Set();
+    raw.forEach(function (item) {
+      var c = normalizeCourseDefinition(item, true);
+      if (!c || seen.has(c.id)) return;
+      seen.add(c.id); out.push(c);
+    });
+    return out;
+  }
+  function loadCustomCourses() {
+    CUSTOM_COURSES = [];
+    try {
+      var raw = localStorage.getItem(COURSE_STORE_KEY);
+      if (!raw) return;
+      var arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return;
+      var used = new Set(BUILTIN_COURSES.map(function (c) { return c.id; }));
+      arr.forEach(function (item) {
+        if (!item || typeof item !== 'object') return;
+        var id = item.id && /^[A-Za-z0-9_-]{1,64}$/.test(String(item.id)) ? String(item.id) : newCourseId();
+        if (used.has(id)) return;
+        var c = normalizeCourseDefinition(item, false, id);
+        if (!c) return;
+        used.add(c.id); CUSTOM_COURSES.push(c);
+      });
+    } catch (e) { CUSTOM_COURSES = []; }
+  }
+  function persistCustomCourses() {
+    try { localStorage.setItem(COURSE_STORE_KEY, JSON.stringify(CUSTOM_COURSES)); return true; }
+    catch (e) { return false; }
+  }
+  function allCourses() { return BUILTIN_COURSES.concat(CUSTOM_COURSES); }
+  function courseById(id) {
+    var list = allCourses();
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+  function progressKeyFor(courseId) {
+    return courseId === DEFAULT_COURSE_ID ? STORE_KEY : 'keti_progress_v2_' + courseId;
+  }
+  function customQuestionKeyFor(courseId) {
+    return courseId === DEFAULT_COURSE_ID ? 'keti_custom_questions_v1' : 'keti_custom_questions_v2_' + courseId;
+  }
+  function applyCourse(course) {
+    CURRENT_COURSE = course;
+    DATA = course.questions;
+    BASE_QUESTIONS = course.questions.questions.slice();
+    BASE_CATS = course.questions.categories.map(function (c) {
+      return Object.assign({}, c, { counts: Object.assign({}, c.counts || {}) });
+    });
+    META = course.questions.meta;
+    KNOW_DATA = course.knowledge;
+    KCARDS = Array.isArray(KNOW_DATA.cards) ? KNOW_DATA.cards : [];
+    KMAP = new Map(KCARDS.map(function (c) { return [c.id, c]; }));
+    KTOTAL = KCARDS.length;
+    var kcRaw = Array.isArray(KNOW_DATA.categories) ? KNOW_DATA.categories : [];
+    var kcCount = {}, kcSeen = new Set(), kcMax = 0;
+    KCARDS.forEach(function (c) { kcCount[c.category] = (kcCount[c.category] || 0) + 1; });
+    KCATS = kcRaw.filter(function (c) { return c && c.id && !kcSeen.has(c.id); }).map(function (c) {
+      kcSeen.add(c.id); kcMax = Math.max(kcMax, Number(c.order) || 0);
+      return Object.assign({}, c, { order: Number(c.order) || 0, count: kcCount[c.id] || 0 });
+    });
+    var quizCatNames = {};
+    BASE_CATS.forEach(function (c) { quizCatNames[c.id] = c.name; });
+    KCARDS.forEach(function (c) {
+      if (kcSeen.has(c.category)) return;
+      kcSeen.add(c.category);
+      var longName = quizCatNames[c.category] || c.category;
+      KCATS.push({ id: c.category, order: ++kcMax, name: longName, short: longName.length <= 4 ? longName : longName.slice(0, 4), desc: '', count: kcCount[c.category] || 0 });
+    });
+    KCATMAP = new Map(KCATS.map(function (c) { return [c.id, c]; }));
+    CUSTOM_STORE_KEY = customQuestionKeyFor(course.id);
+    loadCustomQuestionsStore();
+    rebuildQuestionIndex();
+  }
+  function bootstrapCourses() {
+    BUILTIN_COURSES = loadBuiltinCourses();
+    loadCustomCourses();
+    var activeId = '';
+    try { activeId = String(localStorage.getItem(ACTIVE_COURSE_KEY) || ''); } catch (e) {}
+    var course = courseById(activeId) || courseById(DEFAULT_COURSE_ID) || allCourses()[0];
+    if (!course) { CURRENT_COURSE = null; return false; }
+    applyCourse(course);
+    try { localStorage.setItem(ACTIVE_COURSE_KEY, course.id); } catch (e) {}
+    return true;
+  }
+  function refreshCourseChrome() {
+    if (!CURRENT_COURSE) return;
+    document.title = '刻题 · ' + CURRENT_COURSE.name;
+    var meta = document.querySelector('meta[name="description"]');
+    if (meta) meta.setAttribute('content', '刻题：' + CURRENT_COURSE.name + ' 题库与词刻式滚动刷题。背知识、滚动强化、结课复习，让每一道题滚到不会忘。');
+    $all('#course-switcher-name, .mobile-sheet .course-switcher-name').forEach(function (el) { el.textContent = CURRENT_COURSE.name; });
+    var sv = document.querySelector('.sidebar-version');
+    if (sv) sv.textContent = '题库 ' + APP_VERSION + ' · ' + KTOTAL + ' 条知识点 · ' + TOTAL + ' 题';
+  }
+  function resetCourseUi() {
+    ui.bank = { search: '', cat: 'all', type: 'all', level: 'all', status: 'all', shuffle: false, page: 1 };
+    ui.wrong = { tab: 'pending', page: 1 };
+    ui.importDraft = { text: '', fileName: '', result: null };
+    ui.courseDraft = { name: '', text: '', fileName: '', error: '' };
+    lastSummary = null; quick = null; resetQuizUI();
+  }
+  function switchCourse(id) {
+    var c = courseById(id);
+    if (!c) return false;
+    if (CURRENT_COURSE && c.id === CURRENT_COURSE.id) { closeModal(false); return false; }
+    save();
+    try { localStorage.setItem(ACTIVE_COURSE_KEY, c.id); } catch (e) {}
+    resetCourseUi();
+    applyCourse(c);
+    state = loadState();
+    quick = state.quickSession || null;
+    refreshCourseChrome();
+    closeModal(false);
+    if (ui.menuOpen) closeMenu(false);
+    go('#/home');
+    toast('已切换到 ' + c.name);
+    return true;
+  }
+  function countCourseQuestions(course) {
+    var base = course.questions && Array.isArray(course.questions.questions) ? course.questions.questions.length : 0;
+    if (CURRENT_COURSE && course.id === CURRENT_COURSE.id) return base + CUSTOM_QUESTIONS.length;
+    try {
+      var arr = JSON.parse(localStorage.getItem(customQuestionKeyFor(course.id)) || '[]');
+      return base + (Array.isArray(arr) ? arr.length : 0);
+    } catch (e) { return base; }
+  }
+  function countCourseKnowledge(course) {
+    return course.knowledge && Array.isArray(course.knowledge.cards) ? course.knowledge.cards.length : 0;
   }
   function parseImportText(text) {
     var src = String(text == null ? '' : text).trim();
@@ -541,6 +794,7 @@
     return {
       scope: s.scope, queue: queue, order: order, againIds: againIds, total: Math.max(order.length, Number(s.total) || 0),
       mastered: Math.max(0, Number(s.mastered) || 0), again: Math.max(0, Number(s.again) || 0),
+      cursor: Math.min(Math.max(0, Number(s.cursor) || 0), Math.max(0, queue.length - 1)),
       startedAt: Number(s.startedAt) || Date.now(), updatedAt: Number(s.updatedAt) || Date.now(),
       reviewAll: !!s.reviewAll, done: done
     };
@@ -590,7 +844,7 @@
     return {
       responded: !!p.responded,
       result: p.result === 'correct' || p.result === 'wrong' ? p.result : null,
-      selected: Number.isInteger(p.selected) ? p.selected : null,
+      selected: Array.isArray(p.selected) ? p.selected.filter(function (v) { return Number.isInteger(v); }).slice(0, 6) : (Number.isInteger(p.selected) ? p.selected : null),
       input: typeof p.input === 'string' ? p.input.slice(0, 5000) : '',
       revealed: !!p.revealed,
       selfRated: typeof p.selfRated === 'boolean' ? p.selfRated : null,
@@ -638,17 +892,20 @@
   }
   function loadState() {
     try {
-      var raw = localStorage.getItem(STORE_KEY);
+      var key = progressKeyFor(CURRENT_COURSE ? CURRENT_COURSE.id : DEFAULT_COURSE_ID);
+      var raw = localStorage.getItem(key);
       if (!raw) return freshState();
       return sanitizeState(JSON.parse(raw));
     } catch (e) { return freshState(); }
   }
-  loadCustomQuestionsStore();
-  rebuildQuestionIndex();
+  bootstrapCourses();
   var state = loadState();
   var storageWarned = false;
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+    try {
+      var key = progressKeyFor(CURRENT_COURSE ? CURRENT_COURSE.id : DEFAULT_COURSE_ID);
+      localStorage.setItem(key, JSON.stringify(state));
+    }
     catch (e) {
       if (!storageWarned) { storageWarned = true; toast('浏览器本地存储不可用，本次进度可能无法保存。'); }
     }
@@ -713,6 +970,7 @@
   function kIsMastered(id) { var p = kP(id); return !!(p && p.mastered); }
   function kScopeCards(scope) { return scope === 'all' ? KCARDS.slice() : KCARDS.filter(function (c) { return c.category === scope; }); }
   function kScopeName(scope) { if (scope === 'all') return '全部章节'; var c = KCATMAP.get(scope); return c ? c.name : scope; }
+  function kMetaLine(cat, card) { var name = (cat && cat.name) || ''; var topic = (card && card.topic) || ''; return (name && topic && topic !== name) ? name + ' · ' + topic : (name || topic); }
   function kScopeStats(scope) {
     var cards = kScopeCards(scope), mastered = 0, seen = 0;
     cards.forEach(function (c) { var p = kP(c.id); if (p) { if (p.mastered) mastered++; if (p.seen > 0) seen++; } });
@@ -724,6 +982,10 @@
     return { total: KTOTAL, mastered: mastered, seen: seen, pct: KTOTAL ? mastered / KTOTAL : 0 };
   }
   function recommendedKnowledgeScope() {
+    if (!KTOTAL) return null;
+    if (!KCATS.length) {
+      return KCARDS.some(function (c) { return !kIsMastered(c.id); }) ? 'all' : null;
+    }
     for (var i = 0; i < KCATS.length; i++) {
       var cards = kScopeCards(KCATS[i].id);
       if (cards.some(function (c) { return !kIsMastered(c.id); })) return KCATS[i].id;
@@ -750,7 +1012,7 @@
     var queue = (reviewAll ? cards : unmastered).map(function (c) { return c.id; });
     state.knowledge.session = {
       scope: scope, queue: queue, order: queue.slice(), againIds: [], total: queue.length, mastered: 0, again: 0,
-      reviewAll: reviewAll, done: queue.length === 0, startedAt: Date.now(), updatedAt: Date.now()
+      cursor: 0, reviewAll: reviewAll, done: queue.length === 0, startedAt: Date.now(), updatedAt: Date.now()
     };
     save();
   }
@@ -758,18 +1020,39 @@
     var s = state.knowledge.session;
     if (!s || (s.scope !== 'all' && !KCATMAP.has(s.scope))) startKnowledge('all');
   }
+  function currentKnowledgeId(s) {
+    if (!s || s.done || !s.queue || !s.queue.length) return null;
+    var i = Math.min(Math.max(0, Number(s.cursor) || 0), s.queue.length - 1);
+    return s.queue[i];
+  }
+  function moveKnowledge(delta) {
+    var s = state.knowledge.session; if (!s || s.done || !s.queue.length) return;
+    if (s.queue.length < 2) return;
+    var n = s.queue.length, i = Math.min(Math.max(0, Number(s.cursor) || 0), n - 1);
+    s.cursor = (i + delta + n) % n;
+    s.updatedAt = Date.now();
+    save(); render();
+  }
   function markKnowledge(known) {
     var s = state.knowledge.session; if (!s || s.done || !s.queue.length) return;
-    var id = s.queue[0], card = kGet(id);
-    if (!card) { s.queue.shift(); if (!s.queue.length) s.done = true; save(); render(); return; }
+    var n = s.queue.length, i = Math.min(Math.max(0, Number(s.cursor) || 0), n - 1);
+    var id = s.queue[i], card = kGet(id);
+    if (!card) {
+      s.queue.splice(i, 1);
+      if (!s.queue.length) s.done = true;
+      else if (i >= s.queue.length) s.cursor = 0;
+      save(); render(); return;
+    }
     var p = state.knowledge.progress[id];
     if (!p) p = state.knowledge.progress[id] = { seen: 0, mastered: false, lastAt: 0 };
     p.seen += 1; p.lastAt = Date.now(); s.updatedAt = Date.now();
     if (known) {
-      p.mastered = true; s.queue.shift(); s.mastered += 1;
+      p.mastered = true; s.queue.splice(i, 1); s.mastered += 1;
       if (!s.queue.length) s.done = true;
+      else if (i >= s.queue.length) s.cursor = 0;
     } else {
-      p.mastered = false; s.queue.push(s.queue.shift()); s.again += 1;
+      p.mastered = false; s.queue.splice(i, 1); s.queue.push(id); s.again += 1;
+      s.cursor = i >= s.queue.length - 1 ? 0 : i;
       if (!s.againIds) s.againIds = [];
       if (!s.againIds.includes(id)) s.againIds.push(id);
     }
@@ -799,6 +1082,7 @@
   }
   function recommendedUnit(preferCatId) {
     var size = getUnitSize();
+    if (!CATS.length) return null;
     var order = preferCatId && CATMAP.has(preferCatId) ? [CATMAP.get(preferCatId)].concat(CATS.filter(function (c) { return c.id !== preferCatId; })) : CATS.slice();
     for (var ci = 0; ci < order.length; ci++) {
       var units = getUnits(order[ci].id, size);
@@ -807,7 +1091,9 @@
       }
     }
     var cat = preferCatId && CATMAP.has(preferCatId) ? CATMAP.get(preferCatId) : CATS[0];
-    return { cat: cat, unit: getUnits(cat.id, size)[0], size: size };
+    var fallback = getUnits(cat.id, size)[0];
+    if (!fallback) return null;
+    return { cat: cat, unit: fallback, size: size };
   }
   function validActiveSession() {
     var s = state.activeSession;
@@ -842,14 +1128,16 @@
      Transient UI state
      --------------------------------------------------------------------- */
   function freshQuizUI() { return { selected: null, input: '', result: null, responded: false, revealed: false, selfRated: null, noteOpen: false, timer: null }; }
+  function multiSelection() { return Array.isArray(quizUI.selected) ? quizUI.selected.slice().sort(function (a, b) { return a - b; }) : []; }
   var quizUI = freshQuizUI();
   var quick = state.quickSession || null;
   var lastSummary = null;
   var ui = {
-    modal: null, modalLastFocus: null, menuOpen: false,
+    modal: null, modalLastFocus: null, lightbox: null, menuOpen: false,
     bank: { search: '', cat: 'all', type: 'all', level: 'all', status: 'all', shuffle: false, page: 1 },
     wrong: { tab: 'pending', page: 1 },
-    importDraft: { text: '', fileName: '', result: null }
+    importDraft: { text: '', fileName: '', result: null },
+    courseDraft: { name: '', text: '', fileName: '', error: '' }
   };
   function resetQuizUI() {
     if (quizUI.timer) { clearTimeout(quizUI.timer); quizUI.timer = null; }
@@ -1113,7 +1401,7 @@
     var hist = ai.messages.filter(function (m) {
       return m.role === 'user' || (m.role === 'assistant' && m.content);
     }).slice(-12);
-    return [{ role: 'system', content: AI_SYSTEM_PROMPT }].concat(hist.map(function (m) {
+    return [{ role: 'system', content: aiSystemPrompt() }].concat(hist.map(function (m) {
       return { role: m.role, content: m.content };
     }));
   }
@@ -1248,14 +1536,14 @@
   }
   function quickPendingOf() {
     return {
-      responded: !!quizUI.responded, result: quizUI.result, selected: quizUI.selected,
+      responded: !!quizUI.responded, result: quizUI.result, selected: Array.isArray(quizUI.selected) ? quizUI.selected.slice() : quizUI.selected,
       input: quizUI.input || '', revealed: !!quizUI.revealed, selfRated: quizUI.selfRated,
       noteOpen: !!quizUI.noteOpen
     };
   }
   function applyQuickPending(p) {
     if (!p) return;
-    quizUI.responded = !!p.responded; quizUI.result = p.result; quizUI.selected = p.selected;
+    quizUI.responded = !!p.responded; quizUI.result = p.result; quizUI.selected = Array.isArray(p.selected) ? p.selected.slice() : p.selected;
     quizUI.input = p.input || ''; quizUI.revealed = !!p.revealed; quizUI.selfRated = p.selfRated;
     quizUI.noteOpen = !!p.noteOpen;
   }
@@ -1286,6 +1574,7 @@
     onRouteChange();
   }
   function onRouteChange() {
+    closeLightbox();
     closeModal(false);
     resetQuizUI();
     hydrateQuickPending();
@@ -1322,8 +1611,9 @@
     }
     var badgeHtml = pending ? '<span class="nav-badge">' + (pending > 99 ? '99+' : pending) + '</span>' : '';
     sheet.innerHTML =
-      '<div class="mobile-sheet-head"><a class="brand" href="#/home" aria-label="刻题 · 返回首页"><span class="brand-mark" aria-hidden="true"><img src="assets/icon.png" width="32" height="32" alt=""></span><span class="brand-text"><span class="brand-name">刻题</span><span class="brand-scope">人工智能与计算科学A</span></span></a><button type="button" class="icon-btn" data-action="close-menu" aria-label="关闭导航菜单">' + svg('close') + '</button></div>' +
+      '<div class="mobile-sheet-head"><a class="brand" href="#/home" aria-label="刻题 · 返回首页"><span class="brand-mark" aria-hidden="true"><img src="' + esc(assetUrl('assets/icon.png')) + '" width="32" height="32" alt=""></span><span class="brand-text"><span class="brand-name">刻题</span><span class="brand-scope course-switcher-name">' + esc(CURRENT_COURSE.name) + '</span></span></a><button type="button" class="icon-btn" data-action="close-menu" aria-label="关闭导航菜单">' + svg('close') + '</button></div>' +
       '<nav class="mobile-sheet-nav" aria-label="移动端导航">' +
+      '<button class="nav-item nav-course-switch" type="button" data-action="open-course-switch"><span class="nav-ico">' + svg('switch') + '</span><span>切换科目</span><span class="nav-ai-tag">' + esc(CURRENT_COURSE.name) + '</span></button>' +
       navLink('learn', '#/learn', '背知识', 'learn', '') + navLink('home', '#/home', '首页', 'home', '') + navLink('roll', '#/roll', '滚动刷题', 'refresh', '') +
       navLink('bank', '#/bank', '题库', 'bank', '') +
       '<a class="nav-item" href="#/wrong"' + (active === 'wrong' ? ' aria-current="page"' : '') + '><span class="nav-ico">' + svg('wrong') + '</span><span>错题本</span>' + badgeHtml + '</a>' +
@@ -1332,7 +1622,9 @@
       '<button class="nav-item nav-ai" type="button" data-action="open-ai"><span class="nav-ico">' + svg('ai') + '</span><span>AI 答疑</span><span class="nav-ai-tag">DeepSeek</span></button>' +
       '<button class="nav-item nav-api" type="button" data-action="open-ai-api"><span class="nav-ico">' + svg('ai') + '</span><span>API 备用</span><span class="nav-ai-tag">DeepSeek</span></button>' +
       '</nav>' +
-      '<div class="mobile-sheet-note">' + KTOTAL + ' 条知识点 · ' + TOTAL + ' 道题，5 份课程资料去重提炼。<br>学习进度只保存在此浏览器中，无需登录。</div>';
+      '<div class="mobile-sheet-note">' + ((TOTAL || KTOTAL)
+        ? (KTOTAL + ' 条知识点 · ' + TOTAL + ' 道题' + (META.sources && META.sources.length ? ' · ' + META.sources.length + ' 份课程资料整理' : '') + '。<br>学习进度只保存在此浏览器中，无需登录；可在“学习数据”导出备份。')
+        : '当前科目还没有题目和知识点，可以切换科目或在题库导入题目。<br>学习进度只保存在此浏览器中，无需登录。') + '</div>';
   }
   /* ---------------------------------------------------------------------
      Home
@@ -1361,16 +1653,18 @@
     } else if (KTOTAL > 0 && ks.mastered >= KTOTAL) {
       fact = dateLine + ' · 全部 ' + KTOTAL + ' 条知识点已背熟；想检测掌握程度，再去“滚动刷题”逐组过一遍。';
     } else {
-      fact = dateLine + ' · ' + KTOTAL + ' 条知识点，已背熟 ' + ks.mastered + ' 条；' + TOTAL + ' 道题，已练 ' + s.seen + ' 题' + (pending ? '；还有 ' + pending + ' 道错题待订正。' : '；没有待订正的错题。');
+      if (!KTOTAL && !TOTAL) fact = dateLine + ' · 当前科目还没有题目和知识点；可以切换科目，或在题库导入题目。';
+      else if (!KTOTAL) fact = dateLine + ' · ' + TOTAL + ' 道题，已练 ' + s.seen + ' 题' + (pending ? '；还有 ' + pending + ' 道错题待订正。' : '；没有待订正的错题。');
+      else fact = dateLine + ' · ' + KTOTAL + ' 条知识点，已背熟 ' + ks.mastered + ' 条；' + TOTAL + ' 道题，已练 ' + s.seen + ' 题' + (pending ? '；还有 ' + pending + ' 道错题待订正。' : '；没有待订正的错题。');
     }
-    var knowFoot = ks.mastered >= KTOTAL && KTOTAL > 0 ? '全部知识点已背熟，可再复习一遍' : '还剩 ' + Math.max(0, KTOTAL - ks.mastered) + ' 条未背熟，一条条来';
+    var knowFoot = KTOTAL === 0 ? '背熟后会显示在这里' : (ks.mastered >= KTOTAL ? '全部知识点已背熟，可再复习一遍' : '还剩 ' + Math.max(0, KTOTAL - ks.mastered) + ' 条未背熟，一条条来');
     var qp = quickProgressPanel();
     return '<div class="home-wrap">' +
       '<header class="home-head"><h1>今天，先背熟几条知识点。</h1><p class="home-fact">' + esc(fact) + '</p></header>' +
       '<section class="tile-row" aria-label="学习概况">' +
-        '<div class="count-tile"><span class="count-label">知识点总量</span><div class="count-value">' + KTOTAL + '<small>条</small></div><span class="count-foot">覆盖 ' + kChapters + ' 章 · 直接显示，逐条背诵</span></div>' +
+        '<div class="count-tile"><span class="count-label">知识点总量</span><div class="count-value">' + KTOTAL + '<small>条</small></div><span class="count-foot">' + (KTOTAL > 0 ? '覆盖 ' + kChapters + ' 章 · 直接显示，逐条背诵' : '当前科目还没有知识点') + '</span></div>' +
         '<div class="count-tile"><span class="count-label">已背熟知识点</span><div class="count-value">' + ks.mastered + '<small>条</small></div><span class="count-foot">' + knowFoot + '</span></div>' +
-        '<div class="count-tile"><span class="count-label">已练题目</span><div class="count-value">' + s.seen + '<small>题</small></div><span class="count-foot">共 ' + TOTAL + ' 题 · 已掌握 ' + s.mastered + ' 题</span></div>' +
+        '<div class="count-tile"><span class="count-label">已练题目</span><div class="count-value">' + s.seen + '<small>题</small></div><span class="count-foot">' + (TOTAL > 0 ? '共 ' + TOTAL + ' 题 · 已掌握 ' + s.mastered + ' 题' : '当前科目还没有题目') + '</span></div>' +
         '<div class="count-tile' + (pending > 0 ? ' is-warn' : '') + '"><span class="count-label">待订正错题</span><div class="count-value">' + pending + '<small>道</small></div><span class="count-foot">' + (pending > 0 ? '连续答对 2 次后自动移出' : '错题本目前是空的') + '</span></div>' +
       '</section>' +
       '<div class="home-grid">' +
@@ -1381,33 +1675,55 @@
         '<div class="span-6">' + renderRecentPanel(3) + '</div>' +
         '<div class="span-12">' + renderChapterPanel() + '</div>' +
       '</div>' +
-      '<p class="home-foot">' + KTOTAL + ' 条知识点按 9 个章节整理，直接显示、逐条背诵；题库由 5 份课程资料去重提炼，入库 ' + TOTAL + ' 题，' + META.revisions.length + ' 处原卷答案/计算已订正。详细记录见随附的《题库说明》与《知识清单》。</p>' +
+      '<p class="home-foot">' + homeFootText(kChapters) + '</p>' +
     '</div>';
   }
+  function homeFootText(kChapters) {
+    var bits = [];
+    if (KTOTAL > 0) bits.push(KTOTAL + ' 条知识点' + (kChapters ? '按 ' + kChapters + ' 个章节整理' : '') + '，直接显示、逐条背诵');
+    if (TOTAL > 0) {
+      var srcN = META.sources && META.sources.length ? META.sources.length : 0;
+      var revN = META.revisions && META.revisions.length ? META.revisions.length : 0;
+      bits.push('题库入库 ' + TOTAL + ' 题' + (srcN ? '，来自 ' + srcN + ' 份课程资料' : '') + (revN ? '，' + revN + ' 处原卷答案/计算已订正' : ''));
+    }
+    var text = bits.length ? bits.join('；') + '。' : '当前科目还没有内容，可以切换科目，或在题库导入题目。';
+    if (CURRENT_COURSE && CURRENT_COURSE.id === 'ai') text += '详细记录见随附的《题库说明》与《知识清单》。';
+    return esc(text);
+  }
   function renderKnowledgeHomePanel(s) {
+    if (!KTOTAL) {
+      return '<section class="active-panel know-panel is-idle" aria-labelledby="active-title">' +
+        '<div class="active-head"><div><h2 id="active-title">背知识</h2><p class="active-sub">当前科目还没有知识点。</p></div><span class="pill pill-neutral">暂无内容</span></div>' +
+        '<div class="active-body"><div class="empty-well"><span>可以切换科目；新增科目时附上知识点，或先到题库刷题。</span><div class="k-actions"><button type="button" class="btn small" data-action="open-course-switch">切换科目</button><a class="btn small" href="#/bank">去题库</a></div></div></div>' +
+      '</section>';
+    }
     if (s && !s.done && s.queue.length) {
-      var card = kGet(s.queue[0]); if (!card) return '';
+      var card = kGet(currentKnowledgeId(s)); if (!card) return '';
       var kcat = KCATMAP.get(card.category) || {};
       var total = s.total || s.queue.length, left = s.queue.length, done = Math.max(0, total - left), pct = total ? Math.round(done / total * 100) : 0;
       return '<section class="active-panel know-panel" aria-labelledby="active-title">' +
         '<div class="active-head"><div><h2 id="active-title">继续背知识：' + esc(kScopeName(s.scope)) + '</h2><p class="active-sub">本轮还剩 <strong>' + left + '</strong> 条 · 已背熟 <strong>' + done + ' / ' + total + '</strong> 条</p></div><span class="pill pill-teal">背知识</span></div>' +
         '<div class="active-body"><div class="learn-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + done + '" aria-label="本轮背知识进度"><i style="width:' + pct + '%"></i></div>' +
-          '<div class="k-peek"><div class="k-peek-meta">' + esc(kcat.name || '') + ' · ' + esc(card.topic) + '</div><div class="k-peek-title">下一条：' + esc(card.title) + '</div><p class="k-peek-text">' + esc(card.points[0]) + '</p></div>' +
+          '<div class="k-peek"><div class="k-peek-meta">' + esc(kMetaLine(kcat, card)) + '</div><div class="k-peek-title">正在背：' + esc(card.title) + '</div><p class="k-peek-text">' + esc(card.points[0]) + '</p></div>' +
           '<div class="active-actions"><button type="button" class="btn primary lg" data-action="resume-learn">' + svg('learn') + '继续背知识</button>' + (s.scope !== 'all' ? '<button type="button" class="btn ghost small" data-action="learn-all">背全部未掌握</button>' : '') + '<span class="active-hint">进度已自动保存</span></div>' +
         '</div></section>';
     }
     var recScope = recommendedKnowledgeScope();
     if (recScope) {
-      var cat = KCATMAP.get(recScope), st = kScopeStats(recScope);
+      var cat = KCATMAP.get(recScope) || { name: kScopeName(recScope) };
+      var st = kScopeStats(recScope);
       var first = kScopeCards(recScope).filter(function (c) { return !kIsMastered(c.id); })[0];
-      var remain = Math.max(0, st.total - st.mastered);
-      var kAll = kOverallStats();
-      return '<section class="active-panel know-panel is-idle" aria-labelledby="active-title">' +
-        '<div class="active-head"><div><h2 id="active-title">从下一章开始背熟</h2><p class="active-sub">推荐：<strong>' + esc(cat.name) + '</strong> · 还剩 ' + remain + ' 条未背熟（共 ' + st.total + ' 条）</p></div><span class="pill pill-neutral">直接显示 · 逐条背</span></div>' +
-        '<div class="active-body"><div class="learn-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + KTOTAL + '" aria-valuenow="' + kAll.mastered + '" aria-label="背知识总进度"><i style="width:' + (KTOTAL ? Math.round(kAll.mastered / KTOTAL * 100) : 0) + '%"></i></div>' +
-          '<div class="k-peek"><div class="k-peek-meta">' + esc(cat.name) + ' · ' + esc(first.topic) + '</div><div class="k-peek-title">' + esc(first.title) + '</div><p class="k-peek-text">' + esc(first.points[0]) + '</p></div>' +
-          '<div class="active-actions"><button type="button" class="btn primary lg" data-action="start-learn-recommended">' + svg('learn') + '开始背知识</button><button type="button" class="btn ghost small" data-action="learn-all">背全部未掌握</button><span class="active-hint">点“会了”进入下一条</span></div>' +
-        '</div></section>';
+      if (first) {
+        var remain = Math.max(0, st.total - st.mastered);
+        var kAll = kOverallStats();
+        var idleTitle = recScope === 'all' ? '从剩余知识点开始背' : '从下一章开始背熟';
+        return '<section class="active-panel know-panel is-idle" aria-labelledby="active-title">' +
+          '<div class="active-head"><div><h2 id="active-title">' + idleTitle + '</h2><p class="active-sub">推荐：<strong>' + esc(cat.name) + '</strong> · 还剩 ' + remain + ' 条未背熟（共 ' + st.total + ' 条）</p></div><span class="pill pill-neutral">直接显示 · 逐条背</span></div>' +
+          '<div class="active-body"><div class="learn-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + KTOTAL + '" aria-valuenow="' + kAll.mastered + '" aria-label="背知识总进度"><i style="width:' + (KTOTAL ? Math.round(kAll.mastered / KTOTAL * 100) : 0) + '%"></i></div>' +
+            '<div class="k-peek"><div class="k-peek-meta">' + esc(kMetaLine(cat, first)) + '</div><div class="k-peek-title">' + esc(first.title) + '</div><p class="k-peek-text">' + esc(first.points[0]) + '</p></div>' +
+            '<div class="active-actions"><button type="button" class="btn primary lg" data-action="start-learn-recommended">' + svg('learn') + '开始背知识</button><button type="button" class="btn ghost small" data-action="learn-all">背全部未掌握</button><span class="active-hint">点“会了”进入下一条</span></div>' +
+          '</div></section>';
+      }
     }
     return '<section class="active-panel know-panel" aria-labelledby="active-title">' +
       '<div class="active-head"><div><h2 id="active-title">知识点已全部背熟</h2><p class="active-sub">全部 ' + KTOTAL + ' 条知识点都已标记为“会了”。可以再复习一遍，或去滚动刷题检测。</p></div><span class="pill pill-pos">全部背熟</span></div>' +
@@ -1418,8 +1734,9 @@
       '<h2 class="panel-title" id="rules-title">背知识怎么做</h2>' +
       '<ol class="steps">' +
         '<li><div><strong>直接显示</strong><span>展开全部要点，直接读背。</span></div></li>' +
-        '<li><div><strong>会了 · 下一条</strong><span>记为已背熟，自动保存。</span></div></li>' +
-        '<li><div><strong>还不熟 · 本轮末尾</strong><span>排到末尾，稍后再出现。</span></div></li>' +
+        '<li><div><strong>Enter · 会了</strong><span>记为已背熟，自动保存并进入下一条。</span></div></li>' +
+        '<li><div><strong>Backspace · 还不熟</strong><span>排到本轮末尾，稍后再出现。</span></div></li>' +
+        '<li><div><strong>← → · 切换</strong><span>前后翻看当前队列，不改变背熟结果。</span></div></li>' +
       '</ol>' +
       '<p class="rule-note">进度自动保存；在首页点“继续背知识”可接着背。</p>' +
       '<p class="rule-foot">背熟后再去滚动刷题检测。</p>' +
@@ -1431,7 +1748,14 @@
         '<div class="roll-mini-head"><h2 class="panel-title" id="roll-home-title">滚动刷题进行中</h2><span class="pill pill-teal">' + phaseLabel(s.phase) + '</span></div>' +
         '<p class="roll-mini-sub"><strong>' + esc(s.title) + '</strong> · ' + esc(s.unitLabel) + '</p>' + renderTrack(s, true) + trackLegendHtml() +
         '<p class="roll-mini-desc">' + sessionProgressLine(s) + '</p>' +
-        '<div class="roll-mini-actions"><button type="button" class="btn" data-action="resume-cike">' + svg('play') + '继续滚动</button><button type="button" class="btn ghost small" data-action="open-category" data-cat="' + esc(s.catId || QMAP.get(s.ids[0]).category) + '">换一组</button></div>' +
+        '<div class="roll-mini-actions"><button type="button" class="btn" data-action="resume-cike">' + svg('play') + '继续滚动</button><button type="button" class="btn ghost small" data-action="open-category" data-cat="' + esc(s.catId || ((QMAP.get(s.ids[0]) || {}).category || '')) + '">换一组</button></div>' +
+      '</section>';
+    }
+    if (!rec || !rec.unit) {
+      return '<section class="panel roll-teaser" aria-labelledby="roll-home-title">' +
+        '<div class="roll-mini-head"><h2 class="panel-title" id="roll-home-title">用滚动刷题检测</h2><span class="pill pill-neutral">暂无题目</span></div>' +
+        '<p class="roll-mini-desc">当前科目还没有可滚动的题目。可以在题库导入题目，或切换科目。</p>' +
+        '<div class="roll-mini-actions"><button type="button" class="btn small" data-action="open-course-switch">切换科目</button><a class="btn ghost small" href="#/bank">去题库</a></div>' +
       '</section>';
     }
     var u = rec.unit;
@@ -1479,30 +1803,50 @@
     '</section>';
   }
   function renderSourcePanel() {
-    var entries = Object.keys(META.bySource).map(function (k) { return { name: k, count: META.bySource[k] }; });
+    var entries = Object.keys(META.bySource || {}).map(function (k) { return { name: k, count: META.bySource[k] }; });
     entries.sort(function (a, b) { return b.count - a.count; });
+    if (!entries.length) {
+      var msg = TOTAL ? '当前题库来自外部导入，暂无来源统计。' : '当前科目还没有题目。可以在题库导入题目，或切换科目。';
+      return '<section class="panel" aria-labelledby="source-title">' +
+        '<div class="panel-head"><h2 class="panel-title" id="source-title">题库来源</h2><span class="panel-meta">' + TOTAL + ' 题</span></div>' +
+        '<div class="empty-well"><span>' + msg + '</span>' + (TOTAL ? '' : '<div class="k-actions"><button type="button" class="btn small" data-action="open-course-switch">切换科目</button></div>') + '</div>' +
+      '</section>';
+    }
     var max = Math.max.apply(null, entries.map(function (e) { return e.count; })) || 1;
+    var rawN = META.dedupe ? (Number(META.dedupe.rawTotal) || 0) : 0;
+    var removedN = META.dedupe ? (Number(META.dedupe.removed) || 0) : 0;
+    var revN = META.revisions ? META.revisions.length : 0;
+    var notes = [];
+    if (rawN) notes.push('原始候选 ' + rawN + ' 条，合并或剔除 ' + removedN + ' 条重复与冲突');
+    if (revN) notes.push(revN + ' 处原卷答案已订正');
     return '<section class="panel" aria-labelledby="source-title">' +
       '<div class="panel-head"><h2 class="panel-title" id="source-title">题库来源</h2><span class="panel-meta">' + TOTAL + ' 题</span></div>' +
       '<div class="source-list">' + entries.map(function (e) {
-        return '<div class="source-row"><span class="source-name">' + esc(e.name) + '</span><span class="source-val">' + e.count + ' 题<small>' + pctText(e.count / TOTAL) + '</small></span><div class="bar-track"><i style="width:' + Math.round(e.count / max * 100) + '%"></i></div></div>';
+        return '<div class="source-row"><span class="source-name">' + esc(e.name) + '</span><span class="source-val">' + e.count + ' 题<small>' + pctText(TOTAL ? e.count / TOTAL : 0) + '</small></span><div class="bar-track"><i style="width:' + Math.round(e.count / max * 100) + '%"></i></div></div>';
       }).join('') + '</div>' +
-      '<p class="source-note">原始候选 ' + META.dedupe.rawTotal + ' 条，合并或剔除 ' + META.dedupe.removed + ' 条重复与冲突；' + META.revisions.length + ' 处原卷答案已订正。</p>' +
+      (notes.length ? '<p class="source-note">' + notes.join('；') + '。</p>' : '') +
     '</section>';
   }
   function renderChapterPanel() {
     var size = getUnitSize();
     var cats = KCATS.length ? KCATS : CATS;
+    if (!cats.length) {
+      return '<section class="panel chapter-panel" aria-labelledby="chapter-title">' +
+        '<div class="panel-head"><h2 class="panel-title" id="chapter-title">按章节学习</h2><div class="chapter-tools"><span class="tool-label">0 章 · 0 条知识点 · 0 道题</span></div></div>' +
+        '<div class="empty-well"><span>当前科目还没有章节内容。可以切换科目，或在题库导入题目。</span><div class="k-actions"><button type="button" class="btn small" data-action="open-course-switch">切换科目</button><a class="btn small" href="#/bank">去题库</a></div></div>' +
+      '</section>';
+    }
     return '<section class="panel chapter-panel" aria-labelledby="chapter-title">' +
       '<div class="panel-head"><h2 class="panel-title" id="chapter-title">按章节学习</h2><div class="chapter-tools"><span class="tool-label">' + cats.length + ' 章 · ' + KTOTAL + ' 条知识点 · ' + TOTAL + ' 道题</span><a class="link-btn" href="#/bank">在题库中查看全部</a></div></div>' +
       '<div class="chapter-grid">' + cats.map(function (kc) {
-        var c = CATMAP.get(kc.id) || kc;
+        var c = CATMAP.get(kc.id) || {};
+        var qCount = Number(c.count) || 0;
         var ks = kScopeStats(kc.id), pr = catProgress(kc.id, size);
         var pct = ks.total ? Math.round(ks.pct * 100) : 0;
         return '<button type="button" class="chapter-item" data-action="open-category" data-cat="' + esc(kc.id) + '">' +
           '<div class="chapter-item-top"><span class="chapter-name">' + esc(kc.name) + '</span><span class="chapter-count">' + ks.total + ' 条知识点</span></div>' +
           '<div class="chapter-desc">' + esc(kc.desc || c.desc || '') + '</div>' +
-          '<div class="chapter-progress"><div class="bar-track"><i style="width:' + pct + '%"></i></div><span>背熟 ' + ks.mastered + '/' + ks.total + ' · 题目 ' + pr.seen + '/' + c.count + '</span></div>' +
+          '<div class="chapter-progress"><div class="bar-track"><i style="width:' + pct + '%"></i></div><span>背熟 ' + ks.mastered + '/' + ks.total + ' · 题目 ' + pr.seen + '/' + qCount + '</span></div>' +
         '</button>';
       }).join('') + '</div>' +
     '</section>';
@@ -1514,7 +1858,7 @@
   function knowledgeTrackHtml(s) {
     var order = (s.order && s.order.length) ? s.order : (s.queue || []).slice();
     var queueSet = new Set(s.queue || []), againSet = new Set(s.againIds || []);
-    var currentId = (!s.done && s.queue && s.queue.length) ? s.queue[0] : null;
+    var currentId = (!s.done && s.queue && s.queue.length) ? currentKnowledgeId(s) : null;
     var html = '';
     order.forEach(function (id) {
       var cls = 'pip';
@@ -1537,6 +1881,9 @@
     return '<header class="focus-top"><button type="button" class="focus-brand" data-action="learn-exit" aria-label="退出背知识，回到首页">' + MARK_SMALL + '<span>刻题</span></button><div class="focus-title"><strong>背知识</strong>' + esc(kScopeName(scope)) + '</div><button type="button" class="btn ghost small focus-tool" data-action="open-learn-scope">换章节</button>' + aiTopButton() + '<button type="button" class="btn ghost small focus-exit" data-action="learn-exit">退出</button></header>';
   }
   function renderLearn() {
+    if (!KTOTAL) {
+      return '<div class="focus-shell learn-focus" data-route="learn">' + learnFocusTop('all') + '<main class="focus-body learn-body"><div class="empty-panel"><div class="empty-well"><h1 class="k-title">背知识</h1><span>当前科目还没有知识点。可以切换科目，或在首页新增科目时附上知识点数据。</span><div class="k-actions"><button type="button" class="btn" data-action="open-course-switch">切换科目</button><button type="button" class="btn ghost" data-action="learn-exit">返回首页</button></div></div></div></main></div>';
+    }
     ensureKnowledgeSession();
     var s = state.knowledge.session;
     if (!s) {
@@ -1551,7 +1898,7 @@
       var nextCat = nextScope ? KCATMAP.get(nextScope) : null;
       var title = scope === 'all' ? '全部知识点都背熟了。' : (kScopeName(scope) + '，背熟了。');
       var primary = nextScope
-        ? '<button type="button" class="btn primary lg" data-action="learn-next" data-scope="' + esc(nextScope) + '">背下一章：' + esc(nextCat.name) + '</button>'
+        ? '<button type="button" class="btn primary lg" data-action="learn-next" data-scope="' + esc(nextScope) + '">背下一章：' + esc((nextCat || {}).name || kScopeName(nextScope)) + '</button>'
         : '<button type="button" class="btn primary lg" data-action="learn-review" data-scope="' + esc(scope) + '">再复习' + (scope === 'all' ? '全部' : '这一章') + '一遍</button>';
       var secondary = nextScope
         ? '<button type="button" class="btn" data-action="learn-review" data-scope="' + esc(scope) + '">再复习这一遍</button>'
@@ -1568,21 +1915,25 @@
         '<div class="k-actions">' + primary + secondary + '</div>' +
       '</section>';
     } else {
-      var c = kGet(s.queue[0]);
+      var curId = currentKnowledgeId(s);
+      var c = kGet(curId);
       if (!c) { markKnowledge(true); return ''; }
       var cat = KCATMAP.get(c.category) || {};
+      var idx = Math.max(0, s.queue.indexOf(curId));
+      var navHtml = '<div class="k-nav"><button type="button" class="btn small ghost" data-action="k-prev"' + (left <= 1 ? ' disabled' : '') + '>' + svg('arrowLeft') + '上一条</button><span class="k-nav-pos">第 ' + (idx + 1) + ' / ' + left + ' 条</span><button type="button" class="btn small ghost" data-action="k-next"' + (left <= 1 ? ' disabled' : '') + '>下一条' + svg('chevron') + '</button></div>';
       var knownLabel = '会了，下一条';
       var againLabel = left === 1 ? '还不熟，再读一遍' : '还不熟，回头再背';
       var hint = left === 1 ? '本轮只剩这一条了：再读一遍，确认记住后点“会了”。' : '点“还不熟”会把它放到本轮末尾；本轮还剩 ' + left + ' 条。';
       var tip = c.tip ? '<div class="k-tip"><span class="k-tip-label">记忆钩子 / 易错点</span><p>' + esc(c.tip) + '</p></div>' : '';
+      var kMedia = renderMediaGallery(mediaListOf(c.image, c.images), 'k-media', c.title + ' 示意图');
       body = '<article class="k-card" data-kid="' + c.id + '" aria-labelledby="k-title">' +
-        '<div class="k-top"><div class="k-meta"><span>' + esc(cat.name || '') + '</span><i class="sep"></i><span>' + esc(c.topic) + '</span></div><span class="k-counter">本轮还剩 ' + left + ' / ' + total + ' 条</span></div>' +
+        '<div class="k-top"><div class="k-meta"><span>' + esc(cat.name || '') + '</span>' + (c.topic && c.topic !== cat.name ? '<i class="sep"></i><span>' + esc(c.topic) + '</span>' : '') + '</div><span class="k-counter">本轮还剩 ' + left + ' / ' + total + ' 条</span></div>' +
         '<h1 class="k-title" id="k-title">' + esc(c.title) + '</h1>' +
         '<ul class="k-points">' + c.points.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
-        tip +
+        kMedia + tip + navHtml +
         '<div class="k-actions"><button type="button" class="btn primary lg" data-action="k-known">' + svg('check') + knownLabel + '</button><button type="button" class="btn lg" data-action="k-again">' + svg('refresh') + againLabel + '</button><span class="k-hint">' + esc(hint) + '</span></div>' +
       '</article>';
-      hints = '<p class="key-hints learn-hints"><span><kbd>Enter</kbd> 会了</span><span><kbd>2</kbd> 还不熟</span><span>进度自动保存 · 顶部可换章节</span></p>';
+      hints = '<p class="key-hints learn-hints"><span><kbd>Enter</kbd> 会了</span><span><kbd>Backspace</kbd> 还不熟</span><span><kbd>←</kbd> <kbd>→</kbd> 切换</span><span><kbd>Esc</kbd> 退出</span><span>进度自动保存 · 顶部可换章节</span></p>';
     }
     var head = '<div class="study-head">' + knowledgeTrackHtml(s) + knowledgeLegendHtml() +
       '<div class="study-status"><span>本轮已背熟 <strong>' + masteredRound + '</strong> / ' + total + ' 条 · 还剩 <strong>' + left + '</strong> 条</span><span class="status-extra">' + esc(kScopeName(scope)) + '累计 ' + st.mastered + ' / ' + st.total + ' 条</span></div></div>';
@@ -1591,7 +1942,7 @@
   }
   function learnScopeModalHtml() {
     var cur = state.knowledge.session, activeScope = cur && !cur.done ? cur.scope : null;
-    var rows = [{ id: 'all', name: '全部章节', desc: '按 9 个章节顺序，背诵所有还没背熟的知识点', st: kOverallStats() }];
+    var rows = [{ id: 'all', name: '全部章节', desc: (KCATS.length ? '按 ' + KCATS.length + ' 个章节顺序，' : '') + '背诵所有还没背熟的知识点', st: kOverallStats() }];
     KCATS.forEach(function (c) { rows.push({ id: c.id, name: c.name, desc: c.desc || '', st: kScopeStats(c.id) }); });
     var list = rows.map(function (r) {
       var isActive = activeScope === r.id;
@@ -1621,14 +1972,19 @@
       panel = '<section class="active-panel" aria-labelledby="roll-title">' +
         '<div class="active-head"><div><h2 id="roll-title">继续滚动：' + esc(active.title) + '</h2><p class="active-sub"><strong>' + esc(active.unitLabel) + '</strong> · ' + phaseLabel(active.phase) + '</p></div><span class="pill pill-teal">进行中</span></div>' +
         '<div class="active-body">' + renderTrack(active, true) + trackLegendHtml() + '<div class="active-stats">' + sessionProgressLine(active) + '</div>' + phaseGuideHtml(active.phase) +
-        '<div class="active-actions"><button type="button" class="btn primary lg" data-action="resume-cike">' + svg('play') + '继续滚动学习</button><button type="button" class="btn ghost small" data-action="open-category" data-cat="' + esc(active.catId || QMAP.get(active.ids[0]).category) + '">查看章节分组</button><span class="active-hint">进度已自动保存</span></div></div>' +
+        '<div class="active-actions"><button type="button" class="btn primary lg" data-action="resume-cike">' + svg('play') + '继续滚动学习</button><button type="button" class="btn ghost small" data-action="open-category" data-cat="' + esc(active.catId || ((QMAP.get(active.ids[0]) || {}).category || '')) + '">查看章节分组</button><span class="active-hint">进度已自动保存</span></div></div>' +
       '</section>';
-    } else {
+    } else if (rec && rec.unit) {
       var u = rec.unit;
       panel = '<section class="active-panel is-idle" aria-labelledby="roll-title">' +
         '<div class="active-head"><div><h2 id="roll-title">从下一组开始滚动检测</h2><p class="active-sub">推荐：<strong>' + esc(rec.cat.name) + ' · ' + esc(u.label) + '</strong>（' + esc(u.range) + '，共 ' + u.ids.length + ' 题）</p></div><span class="pill pill-neutral">词刻式滚动</span></div>' +
         '<div class="active-body">' + staticTrackDemo() + trackLegendHtml() + '<div class="active-stats">先学完整组，再按顺序滚动强化一遍，最后结课复习。不会每学一道题就整轮回刷，学完整组后统一滚动。</div>' + phaseGuideHtml(null) +
         '<div class="active-actions"><button type="button" class="btn primary lg" data-action="start-recommended-roll">' + svg('play') + '开始这一组</button><button type="button" class="btn ghost small" data-action="open-category" data-cat="' + esc(rec.cat.id) + '">另选一组</button><span class="active-hint">' + unitTimeHint(u.ids.length) + '</span></div></div>' +
+      '</section>';
+    } else {
+      panel = '<section class="active-panel is-idle" aria-labelledby="roll-title">' +
+        '<div class="active-head"><div><h2 id="roll-title">滚动刷题</h2><p class="active-sub">当前科目还没有可滚动的题目。</p></div><span class="pill pill-neutral">暂无题目</span></div>' +
+        '<div class="active-body"><div class="active-actions"><button type="button" class="btn primary lg" data-action="open-course-switch">' + svg('switch') + '切换科目</button><a class="btn ghost small" href="#/bank">去题库</a></div></div>' +
       '</section>';
     }
     return '<div class="page roll-page">' +
@@ -1649,6 +2005,12 @@
   }
   function rollChapterPanel() {
     var size = getUnitSize();
+    if (!CATS.length) {
+      return '<section class="panel chapter-panel" aria-labelledby="roll-chapter-title">' +
+        '<div class="panel-head"><h2 class="panel-title" id="roll-chapter-title">按章节选择滚动分组</h2><div class="chapter-tools"><span class="tool-label">每组 ' + size + ' 题</span></div></div>' +
+        '<div class="empty-well"><span>当前科目还没有可滚动的题目。可以切换科目，或在题库导入题目。</span><div class="k-actions"><button type="button" class="btn small" data-action="open-course-switch">切换科目</button><a class="btn small" href="#/bank">去题库</a></div></div>' +
+      '</section>';
+    }
     return '<section class="panel chapter-panel" aria-labelledby="roll-chapter-title">' +
       '<div class="panel-head"><h2 class="panel-title" id="roll-chapter-title">按章节选择滚动分组</h2><div class="chapter-tools"><span class="tool-label">每组 ' + size + ' 题</span><a class="link-btn" href="#/stats">调整每组题量</a></div></div>' +
       '<div class="chapter-grid">' + CATS.map(function (c) {
@@ -1750,8 +2112,11 @@
     }).join('');
     var statuses = Object.keys(BANK_STATUS).map(function (k) { return '<option value="' + k + '"' + (f.status === k ? ' selected' : '') + '>' + BANK_STATUS[k] + '</option>'; }).join('');
     var n = getFilteredBank().length;
+    var bankSub = TOTAL
+      ? (TOTAL + ' 道题，覆盖 ' + CATS.length + ' 个章节。按章节、题型、真题难度或掌握状态筛选，也可以直接速刷当前结果；点击任意题目查看答案与解析。真题难度按真题来源和解题步骤分为基础、进阶、挑战三档。')
+      : '当前科目还没有题目。可以切换科目，或在右上角导入题目。';
     return '<div class="page bank-page">' +
-      '<div class="page-head"><div><h1>题库</h1><p class="page-sub">' + TOTAL + ' 道题，覆盖 ' + CATS.length + ' 个章节。按章节、题型、真题难度或掌握状态筛选，也可以直接速刷当前结果；点击任意题目查看答案与解析。真题难度按真题来源和解题步骤分为基础、进阶、挑战三档。</p></div>' +
+      '<div class="page-head"><div><h1>题库</h1><p class="page-sub">' + bankSub + '</p></div>' +
       '<div class="page-actions"><button type="button" class="btn" data-action="open-import">' + svg('plus') + '导入题目</button><button type="button" class="btn primary" id="bank-cta" data-action="start-bank-quick"' + (n === 0 ? ' disabled' : '') + '>' + svg('play') + '<span id="bank-cta-label">' + bankCtaText(n) + '</span></button></div></div>' +
       quickProgressPanel() +
       '<div class="filter-bar" role="search">' +
@@ -1771,6 +2136,9 @@
     ui.bank.page = Math.min(Math.max(1, ui.bank.page), pages);
     var page = ui.bank.page, start = (page - 1) * BANK_PAGE_SIZE, rows = list.slice(start, start + BANK_PAGE_SIZE);
     if (!list.length) {
+      if (!TOTAL) {
+        return '<div class="empty-panel"><div class="empty-well"><span>当前科目还没有题目。可以切换科目，或在右上角导入题目。</span><div class="k-actions"><button type="button" class="btn small" data-action="open-course-switch">切换科目</button><button type="button" class="btn small" data-action="open-import">导入题目</button></div></div></div>';
+      }
       return '<div class="empty-panel"><div class="empty-well"><span>没有符合条件的题目。可以换一个关键词、调整难度，或清除筛选后再看。</span><button type="button" class="btn small" data-action="bank-clear">清除筛选</button></div></div>';
     }
     return '<div class="result-meta"><span>显示第 ' + (start + 1) + '–' + (start + rows.length) + ' 题，共 ' + list.length + ' 题</span><span>点击题目查看答案与解析</span></div>' +
@@ -1854,7 +2222,7 @@
       var cnt = 0; CATS.forEach(function (c) { cnt += getUnits(c.id, n).length; });
       return '<li' + (n === size ? ' class="is-current"' : '') + '><strong>' + cnt + ' 组</strong>' + n + ' 题/组</li>';
     }).join('') + '</ul>';
-    var catRows = CATS.map(function (c) {
+    var catRows = !CATS.length ? '<div class="empty-well"><span>当前科目还没有题目。</span></div>' : CATS.map(function (c) {
       var qs = categoryQuestions(c.id), mastered = 0, seen = 0, correct = 0, attempts = 0;
       qs.forEach(function (q) {
         var p = state.q[q.id]; if (!p) return;
@@ -1873,8 +2241,8 @@
     }).join('');
     var sessions = state.sessions.slice(0, 8);
     return '<div class="page stats-page">' +
-      '<div class="page-head"><div><h1>学习数据</h1><p class="page-sub">只统计这台设备上的学习记录。背知识进度、题目作答与错题状态都会保存在本机；题目连续答对 2 次记为“已掌握”。</p></div></div>' +
-      '<section class="k-progress-panel" aria-labelledby="k-progress-title"><div class="k-progress-copy"><h2 id="k-progress-title">背知识进度</h2><p>已背熟 <strong>' + ks.mastered + '</strong> / ' + ks.total + ' 条知识点' + (ks.total > 0 && ks.mastered >= ks.total ? '，全部背熟。' : '，还剩 ' + Math.max(0, ks.total - ks.mastered) + ' 条。') + '</p></div><div class="k-progress-bar"><div class="bar-track"><i style="width:' + Math.round(ks.pct * 100) + '%"></i></div><span>' + Math.round(ks.pct * 100) + '%</span></div><a class="btn small" href="#/learn">' + svg('learn') + '去背知识</a></section>' +
+      '<div class="page-head"><div><h1>学习数据</h1><p class="page-sub">当前科目：' + esc(CURRENT_COURSE.name) + '。只统计这台设备上的学习记录；背知识进度、题目作答与错题状态都会保存在本机；题目连续答对 2 次记为“已掌握”。</p></div></div>' +
+      '<section class="k-progress-panel" aria-labelledby="k-progress-title"><div class="k-progress-copy"><h2 id="k-progress-title">背知识进度</h2><p>' + (ks.total ? ('已背熟 <strong>' + ks.mastered + '</strong> / ' + ks.total + ' 条知识点' + (ks.mastered >= ks.total ? '，全部背熟。' : '，还剩 ' + Math.max(0, ks.total - ks.mastered) + ' 条。')) : '当前科目还没有知识点。') + '</p></div><div class="k-progress-bar"><div class="bar-track"><i style="width:' + Math.round(ks.pct * 100) + '%"></i></div><span>' + Math.round(ks.pct * 100) + '%</span></div><a class="btn small" href="#/learn">' + svg('learn') + '去背知识</a></section>' +
       '<div class="stat-strip">' +
         statCell('作答次数', s.attempts, '次', '答对 ' + s.correct + ' 次 · 答错 ' + s.wrong + ' 次') +
         statCell('正确率', s.accuracy == null ? '—' : pctText(s.accuracy), '', s.attempts ? '基于 ' + s.attempts + ' 次作答' : '完成第一次作答后开始计算') +
@@ -1889,9 +2257,9 @@
             '<p class="danger-line">当前每组 ' + size + ' 题，共 ' + totalUnits + ' 个章节分组' + (state.activeSession ? '；进行中的一组仍有 ' + state.activeSession.ids.length + ' 题。' : '。') + '</p>' + preview +
           '</section>' +
           '<section class="panel" aria-labelledby="record-title"><div class="panel-head"><h2 class="panel-title" id="record-title">学习记录</h2><span class="panel-meta">仅保存在本机</span></div>' +
-            '<div class="setting-block"><strong>备份与重置</strong><p>换设备或清理浏览器前，可以先导出 JSON 备份；导入会覆盖当前全部学习记录。</p>' +
-            '<div class="setting-actions"><button type="button" class="btn small" data-action="open-theme">' + svg('theme') + '主题与背景</button><button type="button" class="btn small" data-action="export-data">' + svg('download') + '导出记录</button><button type="button" class="btn small" data-action="import-data">' + svg('upload') + '导入记录</button><button type="button" class="btn small danger" data-action="ask-reset">' + svg('trash') + '重置记录</button></div>' +
-            '<p class="danger-line">导出的 JSON 包含背知识进度、作答统计、错题、收藏、已完成分组和进行中的滚动学习；导入会整体覆盖当前记录。</p>' +
+            '<div class="setting-block"><strong>备份与重置</strong><p>换设备、清理浏览器或在另一台电脑接着刷，可以先导出 JSON 备份；导入会覆盖备份内各科目的学习记录。</p>' +
+            '<div class="setting-actions"><button type="button" class="btn small" data-action="open-theme">' + svg('theme') + '主题与背景</button><button type="button" class="btn small" data-action="export-data">' + svg('download') + '导出记录</button><button type="button" class="btn small" data-action="import-data">' + svg('upload') + '导入记录</button><button type="button" class="btn small danger" data-action="ask-reset">' + svg('trash') + '重置当前科目</button></div>' +
+            '<p class="danger-line">导出包含所有科目的学习进度、笔记、错题、收藏、导入题和自建科目；主题外观与 AI API key 不在备份里。导入会覆盖备份内对应科目的记录和导入题，并用备份里的自建科目替换当前自建科目。</p>' +
             '<input type="file" id="import-file" accept=".json,application/json" hidden></div>' +
           '</section>' +
         '</div>' +
@@ -1906,36 +2274,233 @@
     state.settings.unitSize = n; save();
     if (currentRoute() === 'stats' || currentRoute() === 'home') render();
   }
+  function buildBackupObject() {
+    save();
+    var courses = [];
+    allCourses().forEach(function (c) {
+      var progress = null;
+      if (CURRENT_COURSE && c.id === CURRENT_COURSE.id) progress = state;
+      else {
+        try { progress = JSON.parse(localStorage.getItem(progressKeyFor(c.id)) || 'null'); } catch (e) { progress = null; }
+      }
+      var custom = null;
+      if (CURRENT_COURSE && c.id === CURRENT_COURSE.id) custom = CUSTOM_QUESTIONS;
+      else {
+        try { custom = JSON.parse(localStorage.getItem(customQuestionKeyFor(c.id)) || '[]'); } catch (e) { custom = []; }
+      }
+      var entry = {
+        id: c.id, name: c.name, builtin: !!c.builtin,
+        progress: progress || freshState(),
+        customQuestions: Array.isArray(custom) ? custom : []
+      };
+      if (!c.builtin) {
+        entry.definition = {
+          id: c.id, name: c.name, short: c.short, createdAt: c.createdAt,
+          questions: c.questions, knowledge: c.knowledge
+        };
+      }
+      courses.push(entry);
+    });
+    return {
+      app: '刻题', type: BACKUP_TYPE, backupVersion: BACKUP_VERSION,
+      exportedAt: new Date().toISOString(), appVersion: APP_VERSION,
+      activeCourseId: CURRENT_COURSE ? CURRENT_COURSE.id : DEFAULT_COURSE_ID,
+      courses: courses
+    };
+  }
   function exportData() {
-    var payload = Object.assign({}, state, { exportedAt: new Date().toISOString(), app: '刻题', totalQuestions: TOTAL });
-    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    var url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = '刻题学习记录-' + dayKey() + '.json';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1200);
-    toast('学习记录已导出');
+    try {
+      var payload = buildBackupObject();
+      var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      var url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = '刻题学习记录-' + dayKey() + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1200);
+      toast('已导出全部科目的学习数据');
+    } catch (e) { toast('导出失败：' + (e && e.message ? e.message : '浏览器没有完成导出')); }
+  }
+  function parseBackupV2(obj) {
+    if (!Array.isArray(obj.courses) || !obj.courses.length) throw new Error('备份里没有科目记录');
+    var entries = [], seen = new Set();
+    obj.courses.forEach(function (raw, i) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('备份里第 ' + (i + 1) + ' 个科目格式不对');
+      var id = String(raw.id || '');
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error('备份里第 ' + (i + 1) + ' 个科目的标识无效');
+      if (seen.has(id)) throw new Error('备份里有重复的科目：' + id);
+      seen.add(id);
+      var builtin = BUILTIN_COURSES.some(function (b) { return b.id === id; });
+      var course;
+      if (builtin) {
+        course = BUILTIN_COURSES.find(function (b) { return b.id === id; });
+      } else {
+        if (!raw.definition || typeof raw.definition !== 'object' || Array.isArray(raw.definition)) {
+          throw new Error('备份里的自建科目《' + (raw.name || id) + '》缺少科目定义');
+        }
+        var defRaw = Object.assign({}, raw.definition);
+        defRaw.id = id;
+        if (!defRaw.name) defRaw.name = raw.name;
+        course = normalizeCourseDefinition(defRaw, false);
+        if (!course) throw new Error('备份里的自建科目《' + (raw.name || id) + '》定义无效');
+      }
+      if (raw.progress != null && (typeof raw.progress !== 'object' || Array.isArray(raw.progress))) {
+        throw new Error('科目《' + course.name + '》的学习记录格式不对');
+      }
+      var customQs = [];
+      if (raw.customQuestions != null) {
+        if (!Array.isArray(raw.customQuestions)) throw new Error('科目《' + course.name + '》的导入题格式不对');
+        var baseIds = new Set(course.questions.questions.map(function (q) { return q.id; }));
+        var qSeen = new Set();
+        raw.customQuestions.forEach(function (item, j) {
+          var res;
+          try { res = normalizeImportedQuestion(item, j, true); }
+          catch (e) { throw new Error('科目《' + course.name + '》的导入题第 ' + (j + 1) + ' 题有误：' + e.message); }
+          if (baseIds.has(res.q.id)) throw new Error('科目《' + course.name + '》的导入题 id 与科目内置题目冲突：' + res.q.id);
+          if (qSeen.has(res.q.id)) throw new Error('科目《' + course.name + '》的导入题 id 重复：' + res.q.id);
+          qSeen.add(res.q.id); customQs.push(res.q);
+        });
+      }
+      entries.push({ id: id, builtin: builtin, course: course, progress: raw.progress || {}, customQuestions: customQs });
+    });
+    return {
+      entries: entries,
+      activeCourseId: typeof obj.activeCourseId === 'string' ? obj.activeCourseId : '',
+      exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : '',
+      appVersion: typeof obj.appVersion === 'string' ? obj.appVersion : '',
+      isV2: true
+    };
+  }
+  function snapshotStorageKeys(keys) {
+    var snap = {};
+    keys.forEach(function (k) { try { snap[k] = localStorage.getItem(k); } catch (e) { snap[k] = null; } });
+    return snap;
+  }
+  function restoreStorageKeys(snap) {
+    Object.keys(snap).forEach(function (k) {
+      try {
+        if (snap[k] == null) localStorage.removeItem(k);
+        else localStorage.setItem(k, snap[k]);
+      } catch (e) {}
+    });
+  }
+  function collectImportKeys(entries, oldCustomIds) {
+    var keys = new Set([COURSE_STORE_KEY, ACTIVE_COURSE_KEY]);
+    if (CURRENT_COURSE) { keys.add(progressKeyFor(CURRENT_COURSE.id)); keys.add(customQuestionKeyFor(CURRENT_COURSE.id)); }
+    entries.forEach(function (e) { keys.add(progressKeyFor(e.id)); keys.add(customQuestionKeyFor(e.id)); });
+    oldCustomIds.forEach(function (id) { keys.add(progressKeyFor(id)); keys.add(customQuestionKeyFor(id)); });
+    return keys;
+  }
+  function finishCourseImport() {
+    loadCustomCourses();
+    bootstrapCourses();
+    resetCourseUi(); lastSummary = null; quick = null; resetQuizUI();
+    state = loadState(); quick = state.quickSession || null;
+    refreshCourseChrome(); closeModal(false);
+    if (ui.menuOpen) closeMenu(false);
+    go('#/home');
+  }
+  function applyBackupV2(parsed) {
+    save();
+    var oldCustomIds = CUSTOM_COURSES.map(function (c) { return c.id; });
+    var snap = snapshotStorageKeys(collectImportKeys(parsed.entries, oldCustomIds));
+    try {
+      var newCustom = [];
+      parsed.entries.forEach(function (e) { if (!e.builtin) newCustom.push(e.course); });
+      CUSTOM_COURSES = newCustom;
+      if (!persistCustomCourses()) throw new Error('写入浏览器本地存储失败：空间可能已满');
+      parsed.entries.forEach(function (e) {
+        var course = e.builtin ? BUILTIN_COURSES.find(function (b) { return b.id === e.id; }) : e.course;
+        if (!course) throw new Error('找不到要导入的科目：' + e.id);
+        applyCourse(course);
+        var qkey = customQuestionKeyFor(e.id);
+        if (e.customQuestions.length) localStorage.setItem(qkey, JSON.stringify(e.customQuestions));
+        else localStorage.removeItem(qkey);
+        CUSTOM_STORE_KEY = qkey;
+        loadCustomQuestionsStore();
+        rebuildQuestionIndex();
+        var clean = sanitizeState(e.progress);
+        localStorage.setItem(progressKeyFor(e.id), JSON.stringify(clean));
+      });
+      var activeId = parsed.activeCourseId;
+      if (!activeId || !courseById(activeId)) {
+        activeId = courseById(DEFAULT_COURSE_ID) ? DEFAULT_COURSE_ID : (allCourses()[0] ? allCourses()[0].id : '');
+      }
+      if (!activeId) throw new Error('备份里没有可用科目');
+      localStorage.setItem(ACTIVE_COURSE_KEY, activeId);
+      var newCustomIds = new Set(newCustom.map(function (c) { return c.id; }));
+      oldCustomIds.forEach(function (id) {
+        if (newCustomIds.has(id)) return;
+        try { localStorage.removeItem(progressKeyFor(id)); localStorage.removeItem(customQuestionKeyFor(id)); } catch (e) {}
+      });
+      finishCourseImport();
+      toast('学习记录已导入');
+    } catch (err) {
+      restoreStorageKeys(snap);
+      loadCustomCourses();
+      try { bootstrapCourses(); } catch (e) {}
+      resetCourseUi(); lastSummary = null; quick = null; resetQuizUI();
+      try { state = loadState(); quick = state.quickSession || null; } catch (e) {}
+      refreshCourseChrome(); closeModal(false); render();
+      toast('导入失败：' + (err && err.message ? err.message : '写入本地存储失败'));
+    }
+  }
+  function applyLegacyBackup(obj) {
+    var ai = courseById(DEFAULT_COURSE_ID) || BUILTIN_COURSES[0];
+    if (!ai) { toast('导入失败：找不到默认科目'); return; }
+    save();
+    var keys = new Set([progressKeyFor(ai.id), ACTIVE_COURSE_KEY]);
+    var snap = snapshotStorageKeys(keys);
+    try {
+      applyCourse(ai);
+      var clean = sanitizeState(obj);
+      localStorage.setItem(progressKeyFor(ai.id), JSON.stringify(clean));
+      localStorage.setItem(ACTIVE_COURSE_KEY, ai.id);
+      finishCourseImport();
+      toast('旧版学习记录已导入到《' + ai.name + '》');
+    } catch (err) {
+      restoreStorageKeys(snap);
+      try { bootstrapCourses(); } catch (e) {}
+      resetCourseUi(); lastSummary = null; quick = null; resetQuizUI();
+      try { state = loadState(); quick = state.quickSession || null; } catch (e) {}
+      refreshCourseChrome(); closeModal(false); render();
+      toast('导入失败：' + (err && err.message ? err.message : '写入本地存储失败'));
+    }
   }
   function importFile(file) {
     if (!file) return;
     var reader = new FileReader();
     reader.onload = function () {
+      var obj;
+      try { obj = JSON.parse(String(reader.result || '')); }
+      catch (e) { toast('导入失败：文件不是有效的 JSON'); return; }
       try {
-        var obj = JSON.parse(String(reader.result || ''));
-        if (!obj || typeof obj !== 'object' || !obj.q || typeof obj.q !== 'object') throw new Error('格式不符');
-        state = sanitizeState(obj);
-        lastSummary = null; quick = null; resetQuizUI();
-        save(); closeModal(false); go('#/home'); toast('学习记录已导入');
-      } catch (e) { toast('导入失败：请选择由“刻题”导出的 JSON 记录文件'); }
+        if (obj && typeof obj === 'object' && obj.type === BACKUP_TYPE) {
+          if (obj.backupVersion !== BACKUP_VERSION) throw new Error('备份版本不受支持（需要 backupVersion ' + BACKUP_VERSION + '）');
+          var parsed = parseBackupV2(obj);
+          var customN = parsed.entries.filter(function (e) { return !e.builtin; }).length;
+          var names = parsed.entries.map(function (e) { return '《' + e.course.name + '》'; }).join('、');
+          var when = '';
+          if (parsed.exportedAt) { var d = new Date(parsed.exportedAt); if (!isNaN(d.getTime())) when = '（导出时间：' + d.toLocaleString() + '）'; }
+          var msg = '备份' + when + '包含 ' + parsed.entries.length + ' 个科目：' + esc(names) + (customN ? '，其中 ' + customN + ' 个自建科目' : '') + '。' +
+            '<br><br>导入后会覆盖这些科目的学习进度、笔记、错题、收藏和导入题，并用备份里的自建科目替换当前的自建科目：备份里没有的自建科目会被移除。' +
+            '<br>备份里没有的内置科目、主题外观和 AI API key 都不受影响。';
+          openModal({ type: 'confirm', title: '导入全部科目备份？', message: msg, confirmLabel: '确认导入', cancelLabel: '取消', onConfirm: function () { applyBackupV2(parsed); } });
+        } else if (obj && typeof obj === 'object' && obj.q && typeof obj.q === 'object') {
+          var ai = courseById(DEFAULT_COURSE_ID) || BUILTIN_COURSES[0];
+          var aiName = ai ? ai.name : '人工智能与计算科学A';
+          openModal({ type: 'confirm', title: '导入旧版学习记录？', message: '这是旧版的单科目学习记录，只会覆盖《' + esc(aiName) + '》的学习进度、错题、笔记和收藏。<br><br>其他科目、导入题、自建科目、主题外观和 AI 设置都会保留。', confirmLabel: '确认导入', cancelLabel: '取消', onConfirm: function () { applyLegacyBackup(obj); } });
+        } else throw new Error('格式不符');
+      } catch (e) { toast('导入失败：' + (e && e.message ? e.message : '请选择由“刻题”导出的 JSON 记录文件')); }
     };
     reader.onerror = function () { toast('读取文件失败，请重试'); };
     reader.readAsText(file, 'utf-8');
   }
   function askReset() {
-    openModal({ type: 'confirm', title: '重置全部学习记录？', message: '这会清除所有背知识进度、作答统计、错题本、收藏、已完成的分组和进行中的滚动学习。每组件量设置会保留。此操作无法撤销。', confirmLabel: '确认重置', cancelLabel: '取消', danger: true, onConfirm: function () {
+    var name = CURRENT_COURSE ? CURRENT_COURSE.name : '当前科目';
+    openModal({ type: 'confirm', title: '重置当前科目的学习记录？', message: '这会清除《' + esc(name) + '》的背知识进度、作答统计、错题本、收藏、已完成的分组和进行中的滚动学习。<br><br>本组题量、其他科目、导入题、自建科目、主题外观和 AI 设置都会保留。此操作无法撤销。', confirmLabel: '确认重置', cancelLabel: '取消', danger: true, onConfirm: function () {
       var size = state.settings.unitSize;
       state = freshState(); state.settings.unitSize = size;
       lastSummary = null; quick = null; resetQuizUI();
-      save(); go('#/home'); toast('学习记录已重置');
+      save(); go('#/home'); toast('已重置当前科目的学习记录');
     } });
   }
 
@@ -1949,6 +2514,55 @@
     'assets/img/eth_frame_payload.png': '以太网帧格式：① 源 MAC 地址　② 目的 MAC 地址　③ 控制信息　④ ？　⑤ 校验信息'
   };
   function imageCaption(path) { return IMG_CAPTIONS[path] || '题目配图'; }
+  function mediaListOf(single, list) {
+    var out = [];
+    function pushItem(item) {
+      if (!item) return;
+      if (typeof item === 'string' && item.trim()) out.push({ src: item.trim(), caption: '' });
+      else if (typeof item === 'object' && typeof item.src === 'string' && item.src.trim()) {
+        out.push({ src: item.src.trim(), caption: typeof item.caption === 'string' ? item.caption.trim() : '' });
+      }
+    }
+    pushItem(single);
+    if (Array.isArray(list)) list.forEach(pushItem);
+    return out;
+  }
+  function renderMediaGallery(items, cls, defaultAlt) {
+    if (!items || !items.length) return '';
+    var gridCls = cls + (items.length > 1 ? ' is-multi' : ' is-single');
+    return '<div class="' + gridCls + '">' + items.map(function (it) {
+      var cap = it.caption || '';
+      var alt = cap || defaultAlt || '参考图示';
+      return '<figure class="media-fig">' +
+        '<img class="zoomable-img" src="' + esc(assetUrl(it.src)) + '" alt="' + esc(alt) + '" loading="lazy" data-action="zoom-image" data-src="' + esc(it.src) + '" data-caption="' + esc(cap || defaultAlt || '') + '" title="点击放大查看">' +
+        (cap ? '<figcaption>' + esc(cap) + '<span class="media-zoom-tip">点击放大</span></figcaption>' : '<figcaption><span class="media-zoom-tip">点击图片放大查看</span></figcaption>') +
+      '</figure>';
+    }).join('') + '</div>';
+  }
+  function openLightbox(src, caption) {
+    var resolved = assetUrl(src);
+    if (!resolved) return;
+    ui.lightbox = { src: resolved, caption: caption || '' };
+    var root = $('#keti-lightbox');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'keti-lightbox';
+      document.body.appendChild(root);
+    }
+    root.innerHTML = '<div class="lightbox-overlay" data-action="close-lightbox" role="dialog" aria-modal="true" aria-label="图片放大预览">' +
+      '<div class="lightbox-inner">' +
+        '<button type="button" class="icon-btn lightbox-close" data-action="close-lightbox" aria-label="关闭大图预览">' + svg('close') + '</button>' +
+        '<img class="lightbox-img" src="' + esc(resolved) + '" alt="' + esc(caption || '大图预览') + '">' +
+        (caption ? '<div class="lightbox-caption">' + esc(caption) + '</div>' : '') +
+      '</div>' +
+    '</div>';
+  }
+  function closeLightbox() {
+    if (!ui.lightbox) return;
+    ui.lightbox = null;
+    var root = $('#keti-lightbox');
+    if (root) root.innerHTML = '';
+  }
   function normFill(v) {
     return String(v == null ? '' : v).normalize('NFKC').toLowerCase().replace(/\s+/g, '').replace(/[。，、；：,.;:!?'"“”‘’]/g, '');
   }
@@ -1958,25 +2572,81 @@
     return list.some(function (a) { return normFill(a) === n; });
   }
   function answerPlain(q) {
-    if (q.type === 'single') return 'ABCD'[q.answer] + '. ' + q.options[q.answer];
+    if (q.type === 'single') return optionLetter(q.answer) + '. ' + q.options[q.answer];
+    if (q.type === 'multi') return q.answer.map(function (i) { return optionLetter(i) + '. ' + q.options[i]; }).join('；');
     if (q.type === 'judge') return q.answerText;
     if (q.type === 'fill') return q.answer;
     return '见参考答案';
   }
   function answerInlineEsc(q) {
-    if (q.type === 'single') return '<span class="feedback-answer">' + 'ABCD'[q.answer] + '. ' + esc(q.options[q.answer]) + '</span>';
+    if (q.type === 'single') return '<span class="feedback-answer">' + optionLetter(q.answer) + '. ' + esc(q.options[q.answer]) + '</span>';
+    if (q.type === 'multi') return '<span class="feedback-answer">' + q.answer.map(function (i) { return optionLetter(i) + '. ' + esc(q.options[i]); }).join('；') + '</span>';
     if (q.type === 'judge') return '<span class="feedback-answer">' + esc(q.answerText) + '</span>';
     if (q.type === 'fill') return '<span class="feedback-answer">' + esc(q.answer) + '</span>';
     return '';
   }
+  function optionsLayoutInfo(q) {
+    var opts = Array.isArray(q.options) ? q.options : [];
+    var n = opts.length;
+    var imgs = Array.isArray(q.optionImages) ? q.optionImages : [];
+    var hasOptImgs = imgs.some(Boolean);
+    var maxLen = 0, hasOptText = false;
+    for (var i = 0; i < n; i++) {
+      var s = String(opts[i] == null ? '' : opts[i]).trim();
+      if (s.length) hasOptText = true;
+      if (s.length > maxLen) maxLen = s.length;
+    }
+    var optCls = '', rowOpts = false;
+    if (hasOptImgs) {
+      optCls = 'is-img-grid' + (hasOptText ? ' has-opt-text' : ' is-img-only-grid');
+    } else if (q.type === 'judge') {
+      optCls = 'is-judge-grid';
+      rowOpts = true;
+    } else if (n >= 2 && n <= 5 && maxLen <= 8) {
+      optCls = 'is-mini-grid';
+      rowOpts = true;
+    } else if (n >= 3 && n <= 6 && maxLen <= 34) {
+      optCls = 'is-short-grid' + (n >= 5 && maxLen <= 16 ? ' is-compact-3col' : '');
+    }
+    return { hasOptImgs: hasOptImgs, hasOptText: hasOptText, optCls: optCls, rowOpts: rowOpts, count: n };
+  }
+  function isWideMediaQuestion(q) {
+    return !!(q && (q.image || (Array.isArray(q.optionImages) && q.optionImages.some(Boolean))));
+  }
+  function optionMediaHtml(q, i, zoomable) {
+    if (!q.optionImages || !q.optionImages[i]) return '';
+    var src = q.optionImages[i];
+    var resolved = assetUrl(src);
+    var alt = '选项 ' + optionLetter(i) + ' 配图';
+    if (zoomable) {
+      return '<img class="option-media zoomable-img" src="' + esc(resolved) + '" alt="' + alt + '" loading="lazy" data-action="zoom-image" data-src="' + esc(src) + '" data-caption="' + alt + '" title="点击放大查看">';
+    }
+    return '<img class="option-media" src="' + esc(resolved) + '" alt="' + alt + '" loading="lazy">';
+  }
   function optionHtml(q, i, text) {
     var cls = 'option', mark = '';
+    var multi = q.type === 'multi';
+    var picks = multi ? multiSelection() : [];
+    var picked = multi ? picks.indexOf(i) >= 0 : quizUI.selected === i;
+    var correct = multi ? q.answer.indexOf(i) >= 0 : i === q.answer;
+    var hasImg = !!(q.optionImages && q.optionImages[i]);
+    var trimmedText = text == null ? '' : String(text).trim();
+    if (hasImg) cls += trimmedText ? ' has-media' : ' has-media is-img-only';
     if (quizUI.responded) {
-      if (i === q.answer) { cls += ' is-correct'; mark = svg('check'); }
-      if (quizUI.selected === i && quizUI.result === 'wrong') { cls += ' is-wrong'; mark = svg('x'); }
-      if (i !== q.answer && quizUI.selected !== i) cls += ' is-dim';
+      if (correct) { cls += ' is-correct'; mark = svg('check'); }
+      if (picked && quizUI.result === 'wrong') { cls += ' is-wrong'; mark = svg('x'); }
+      if (!correct && !picked) cls += ' is-dim';
+    } else if (multi && picked) {
+      cls += ' is-picked'; mark = svg('check');
     }
-    return '<button type="button" class="' + cls + '" data-action="answer" data-idx="' + i + '"' + (quizUI.responded ? ' disabled' : '') + '><span class="option-key">' + 'ABCD'[i] + '</span><span class="option-text">' + esc(text) + '</span><span class="option-mark" aria-hidden="true">' + mark + '</span></button>';
+    var pressed = multi ? ' aria-pressed="' + picked + '"' : '';
+    var btn = '<button type="button" class="' + cls + '" data-action="answer" data-idx="' + i + '"' + pressed + (quizUI.responded ? ' disabled' : '') + '><span class="option-key">' + optionLetter(i) + '</span><span class="option-text">' + (text ? esc(text) : '') + optionMediaHtml(q, i, false) + '</span><span class="option-mark" aria-hidden="true">' + mark + '</span></button>';
+    if (!hasImg) return btn;
+    var src = q.optionImages[i];
+    var cap = '选项 ' + optionLetter(i) + ' 配图';
+    return '<div class="option-wrap has-media">' + btn +
+      '<button type="button" class="option-zoom" data-action="zoom-image" data-src="' + esc(src) + '" data-caption="' + cap + '" title="放大查看' + cap + '" aria-label="放大查看' + cap + '">' + svg('search') + '</button>' +
+    '</div>';
   }
   function notePanelHtml(q) {
     var note = noteOf(q.id), has = !!note;
@@ -2006,8 +2676,14 @@
   }
   function renderQuestionCard(q, mode) {
     var isCike = mode === 'cike', responded = quizUI.responded, body = '';
+    var lay = optionsLayoutInfo(q);
+    var optsCls = 'options' + (lay.optCls ? ' ' + lay.optCls : '');
     if (q.type === 'single' || q.type === 'judge') {
-      body = '<div class="options" role="group" aria-label="选项">' + q.options.map(function (o, i) { return optionHtml(q, i, o); }).join('') + '</div>';
+      body = '<div class="' + optsCls + '" data-count="' + lay.count + '" role="group" aria-label="选项">' + q.options.map(function (o, i) { return optionHtml(q, i, o); }).join('') + '</div>';
+    } else if (q.type === 'multi') {
+      var pickedCount = multiSelection().length;
+      body = '<div class="' + optsCls + '" data-count="' + lay.count + '" role="group" aria-label="选项（可多选）">' + q.options.map(function (o, i) { return optionHtml(q, i, o); }).join('') + '</div>';
+      if (!responded) body += '<div class="multi-actions"><button type="button" class="btn primary" data-action="submit-multi"' + (pickedCount ? '' : ' disabled') + '>提交答案</button><span class="fill-hint">多选题：选好全部选项后点提交</span></div>';
     } else if (q.type === 'fill') {
       body = '<div class="fill-box"><label class="fill-label" for="fill-input">填写答案</label><div class="fill-row"><input id="fill-input" class="fill-input" type="text" value="' + esc(quizUI.input) + '" placeholder="在这里输入答案" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="fill-hint"' + (responded ? ' disabled' : '') + '><button type="button" class="btn primary" data-action="submit-fill"' + (responded ? ' disabled' : '') + '>提交</button></div><p class="fill-hint" id="fill-hint">按 Enter 提交；不区分大小写、全半角与空格。</p></div>';
     } else {
@@ -2021,16 +2697,22 @@
       }
     }
     var fav = isFav(q.id), cat = CATMAP.get(q.category) || {};
-    var fig = q.image ? '<figure class="q-figure"><img src="' + esc(q.image) + '" alt="' + esc(imageCaption(q.image)) + '"><figcaption>' + esc(imageCaption(q.image)) + '</figcaption></figure>' : '';
+    var fig = q.image ? '<figure class="q-figure"><img class="zoomable-img" src="' + esc(assetUrl(q.image)) + '" alt="' + esc(imageCaption(q.image)) + '" data-action="zoom-image" data-src="' + esc(q.image) + '" data-caption="' + esc(imageCaption(q.image)) + '" title="点击放大查看"><figcaption>' + esc(imageCaption(q.image)) + '</figcaption></figure>' : '';
     var feedback = responded ? feedbackHtml(q, mode) : '';
     var note = noteOf(q.id), noteOpen = !!quizUI.noteOpen;
     var noteBtn = '<button type="button" class="icon-btn q-note-btn' + (note ? ' has-note' : '') + (noteOpen ? ' is-active' : '') + '" data-action="toggle-note" aria-label="' + (noteOpen ? '收起笔记' : (note ? '查看笔记' : '添加笔记')) + '" aria-expanded="' + noteOpen + '">' + svg('note') + (note ? '<span class="q-note-dot" aria-hidden="true"></span>' : '') + '</button>';
-    return '<article class="q-card" data-qid="' + q.id + '">' +
+    var cardCls = 'q-card' +
+      (q.image ? ' has-stem-img' : '') +
+      (lay.hasOptImgs ? ' has-opt-imgs' : '') +
+      (lay.rowOpts ? ' has-row-opts' : '') +
+      (q.type === 'multi' ? ' is-multi' : '') +
+      (responded ? ' is-responded' : '');
+    return '<article class="' + cardCls + '" data-qid="' + q.id + '">' +
       '<div class="q-card-top"><div class="q-meta"><span>' + TYPE[q.type].label + '</span><i class="sep"></i><span>' + esc(cat.short || '') + '</span><i class="sep"></i><span>' + esc(q.topic) + '</span><i class="sep"></i><span>难度 · ' + (LEVELS[q.level] || '基础') + '</span></div>' +
       '<div class="q-card-tools">' + noteBtn +
       '<button type="button" class="icon-btn q-fav star-btn' + (fav ? ' is-fav' : '') + '" data-action="toggle-fav" data-id="' + q.id + '" aria-label="' + (fav ? '取消收藏' : '收藏本题') + '" aria-pressed="' + fav + '">' + svg('star') + '</button></div></div>' +
       (noteOpen ? notePanelHtml(q) : '') +
-      '<h2 class="q-text">' + esc(q.stem) + '</h2>' + fig + body + feedback +
+      '<h2 class="q-text">' + esc(q.stem) + '</h2><div class="q-stage">' + fig + '<div class="q-stage-main">' + body + '</div></div>' + feedback +
     '</article>';
   }
   function feedbackAction(ctx, isCike, q) {
@@ -2053,12 +2735,17 @@
   }
   function explainBlockHtml(q, correct) {
     var text = q.explain;
-    if (!text) {
+    var media = mediaListOf(q.explainImage, q.explainImages);
+    if (!text && !media.length) {
       if (q.type === 'short') text = '题库未附额外解析，参考答案已在上方，按步骤自己复述一遍即可。';
       else if (correct) text = '题库未附详细解析，记住上面的正确答案即可。';
       else text = '题库未附详细解析，对照上面的正确答案订正一遍。';
     }
-    return '<div class="feedback-explain-block"><div class="feedback-explain-title">解析</div><p class="feedback-explain">' + esc(text) + '</p></div>';
+    var mediaHtml = renderMediaGallery(media, 'explain-media', '答案详解图示');
+    return '<div class="feedback-explain-block"><div class="feedback-explain-title">解析</div>' +
+      (text ? '<p class="feedback-explain">' + esc(text) + '</p>' : '') +
+      mediaHtml +
+    '</div>';
   }
   function feedbackHtml(q, mode) {
     var isCike = mode === 'cike', ctx = isCike ? state.activeSession : quick;
@@ -2079,7 +2766,7 @@
       body = '<p>' + answerInlineEsc(q) + '</p>' + explainBlockHtml(q, true);
     } else {
       title = '答错了';
-      var your = q.type === 'fill' ? '你的答案：' + esc(quizUI.input) : (quizUI.selected != null ? '你的选择：' + 'ABCD'[quizUI.selected] + '. ' + esc(q.options[quizUI.selected]) : '');
+      var your = q.type === 'fill' ? '你的答案：' + esc(quizUI.input) : (q.type === 'multi' ? (multiSelection().length ? '你的选择：' + multiSelection().map(function (i) { return optionLetter(i) + '. ' + esc(q.options[i]); }).join('；') : '') : (quizUI.selected != null ? '你的选择：' + optionLetter(quizUI.selected) + '. ' + esc(q.options[quizUI.selected]) : ''));
       body = '<p>正确答案：' + answerInlineEsc(q) + '</p>' + (your ? '<p class="feedback-your">' + your + '</p>' : '') + explainBlockHtml(q, false);
       if (isCike && ctx.phase === 'new') body += '<p class="feedback-your">' + (q.type === 'short' ? '再记一遍后，重新自评。' : (q.explain ? '看懂解析后，再答一次本题。' : '记住正确答案，再答一次本题。')) + '</p>';
       else if (isCike) body += '<p class="feedback-your">本题已排到本轮末尾，稍后会再出现一次。</p>';
@@ -2093,7 +2780,11 @@
   }
   function getHints(q, isCike) {
     var parts;
-    if (q.type === 'single') parts = ['<span><kbd>A</kbd><kbd>B</kbd><kbd>C</kbd><kbd>D</kbd> 或 <kbd>1</kbd>–<kbd>4</kbd> 作答</span>'];
+    if (q.type === 'single' || q.type === 'multi') {
+      var keys = q.options.map(function (_, i) { return '<kbd>' + optionLetter(i) + '</kbd>'; }).join('');
+      if (q.type === 'multi') parts = ['<span>' + keys + ' 或 <kbd>1</kbd>–<kbd>' + q.options.length + '</kbd> 多选，<kbd>Enter</kbd> 提交</span>'];
+      else parts = ['<span>' + keys + ' 或 <kbd>1</kbd>–<kbd>' + q.options.length + '</kbd> 作答</span>'];
+    }
     else if (q.type === 'judge') parts = ['<span><kbd>A</kbd><kbd>B</kbd> 或 <kbd>T</kbd><kbd>F</kbd> 作答</span>'];
     else if (q.type === 'fill') parts = ['<span><kbd>Enter</kbd> 提交答案</span>'];
     else parts = [quizUI.revealed ? '<span><kbd>1</kbd> 会了　<kbd>2</kbd> 没把握</span>' : '<span><kbd>Space</kbd> 查看参考答案</span>'];
@@ -2130,7 +2821,7 @@
     else statusMain = '结课复习 · 第 <strong>' + (s.reviewPos + 1) + '</strong> / ' + s.reviewQueue.length + ' 题';
     return '<div class="focus-shell" data-route="cike" data-phase="' + s.phase + '">' +
       '<header class="focus-top"><button type="button" class="focus-brand" data-action="cike-exit" aria-label="退出滚动学习">' + MARK_SMALL + '<span>刻题</span></button><div class="focus-title"><strong>滚动学习</strong>' + esc(s.title) + ' · ' + esc(s.unitLabel) + '</div>' + aiTopButton() + '<button type="button" class="btn ghost small focus-exit" data-action="cike-exit">退出</button></header>' +
-      '<main class="focus-body cike-body"><h1 class="sr-only">滚动学习：' + esc(s.title) + ' ' + esc(s.unitLabel) + '</h1>' +
+      '<main class="focus-body cike-body' + (isWideMediaQuestion(q) ? ' is-wide' : '') + '"><h1 class="sr-only">滚动学习：' + esc(s.title) + ' ' + esc(s.unitLabel) + '</h1>' +
         '<div class="study-head">' + renderTrack(s, true) + '<div class="study-status"><span>' + statusMain + '</span><span class="status-extra">' + extra + '</span></div></div>' +
         renderQuestionCard(q, 'cike') +
         '<p class="key-hints">' + getHints(q, true) + '</p>' +
@@ -2153,6 +2844,44 @@
       quizUI.timer = null;
       if (currentRoute() === 'cike' && state.activeSession && quizUI.responded && quizUI.result === 'correct') advanceAfterFeedback();
     }, 760);
+  }
+  function optionIndexFromKey(k, n) {
+    if (typeof k !== 'string' || k.length !== 1 || n <= 0) return -1;
+    var li = 'abcdef'.indexOf(k.toLowerCase());
+    if (li >= 0 && li < Math.min(n, 6)) return li;
+    if (k >= '1' && k <= '6') { var ni = Number(k) - 1; if (ni < n) return ni; }
+    return -1;
+  }
+  function handleAnswerClick(idx) {
+    if (quizUI.responded) return;
+    var q = currentQuizQuestion(currentRoute()); if (!q) return;
+    if (q.type === 'multi') { toggleMultiOption(idx); return; }
+    submitChoice(idx);
+  }
+  function toggleMultiOption(idx) {
+    if (quizUI.responded) return;
+    var q = currentQuizQuestion(currentRoute()); if (!q || q.type !== 'multi') return;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= q.options.length) return;
+    var picks = multiSelection();
+    var pos = picks.indexOf(idx);
+    if (pos >= 0) picks.splice(pos, 1); else picks.push(idx);
+    picks.sort(function (a, b) { return a - b; });
+    quizUI.selected = picks;
+    render();
+  }
+  function submitMulti() {
+    if (quizUI.responded) return;
+    var ctx = currentCtx(); if (!ctx) return;
+    var q = currentQuizQuestion(currentRoute()); if (!q || q.type !== 'multi') return;
+    var picks = multiSelection();
+    if (!picks.length) { toast('先选出你认为正确的选项'); return; }
+    var ans = q.answer.slice().sort(function (a, b) { return a - b; });
+    var ok = picks.length === ans.length && picks.every(function (v, i) { return v === ans[i]; });
+    quizUI.responded = true; quizUI.selected = picks; quizUI.result = ok ? 'correct' : 'wrong';
+    recordAttempt(q.id, ok); bumpSession(ctx, q.id, ok);
+    if (currentRoute() === 'quick') saveQuickProgress();
+    render();
+    if (ok) scheduleAutoAdvance();
   }
   function submitChoice(idx) {
     if (quizUI.responded) return;
@@ -2336,7 +3065,7 @@
     var atStart = quick.index === 0, atEnd = quick.index === total - 1;
     return '<div class="focus-shell" data-route="quick">' +
       '<header class="focus-top"><button type="button" class="focus-brand" data-action="quick-exit" aria-label="退出速刷">' + MARK_SMALL + '<span>刻题</span></button><div class="focus-title"><strong>速刷</strong>' + esc(quick.title) + '</div>' + aiTopButton() + '<button type="button" class="btn ghost small focus-exit" data-action="quick-exit">退出</button></header>' +
-      '<main class="focus-body"><h1 class="sr-only">速刷：' + esc(quick.title) + '</h1>' +
+      '<main class="focus-body' + (isWideMediaQuestion(q) ? ' is-wide' : '') + '"><h1 class="sr-only">速刷：' + esc(quick.title) + '</h1>' +
         '<div class="quick-head"><div class="quick-topline"><div class="quick-pos"><span>第</span><input id="quick-pos" class="quick-pos-input" type="number" min="1" max="' + total + '" step="1" value="' + (quick.index + 1) + '" inputmode="numeric" autocomplete="off" aria-label="输入题号，按 Enter 或点跳转"><span>/ ' + total + ' 题</span><button type="button" class="quick-pos-go" data-action="quick-jump">跳转</button></div><span class="quick-title-text" title="' + esc(quick.title) + '">' + esc(quick.title) + '</span></div><div class="quick-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + done + '" aria-label="速刷进度"><i style="width:' + width + '%"></i></div></div>' +
         renderQuestionCard(q, 'quick') +
         '<div class="quick-pager">' +
@@ -2548,6 +3277,8 @@
     else if (m.type === 'confirm') html = confirmModalHtml(m);
     else if (m.type === 'import') html = importModalHtml(m);
     else if (m.type === 'theme') html = themeModalHtml();
+    else if (m.type === 'courseSwitch') html = courseSwitchModalHtml();
+    else if (m.type === 'courseAdd') html = courseAddModalHtml();
     root.innerHTML = html;
     document.body.classList.add('modal-open');
     focusModal();
@@ -2590,16 +3321,18 @@
     '</section></div>';
   }
   function openCategoryModal(catId) {
-    var cat = CATMAP.get(catId); if (!cat) return;
+    var cat = CATMAP.get(catId), kc = KCATMAP.get(catId);
+    if (!cat && !kc) return;
     openModal({ type: 'category', catId: catId, from: currentRoute() === 'cike' ? 'home' : currentRoute() });
   }
   function categoryModalHtml(m) {
-    var cat = CATMAP.get(m.catId); if (!cat) return '';
-    var kcat = KCATMAP.get(cat.id) || cat;
-    var size = getUnitSize(), units = getUnits(cat.id, size), active = state.activeSession;
-    var qs = categoryQuestions(cat.id), seen = 0; qs.forEach(function (q) { if (seenOf(q.id) > 0) seen++; });
-    var ks = kScopeStats(cat.id), ksession = state.knowledge.session;
-    var kActive = !!(ksession && !ksession.done && ksession.scope === cat.id);
+    var cat = CATMAP.get(m.catId) || null, kc = KCATMAP.get(m.catId) || cat;
+    if (!kc) return '';
+    var catId = kc.id;
+    var size = getUnitSize(), units = getUnits(catId, size), active = state.activeSession;
+    var qs = categoryQuestions(catId), seen = 0; qs.forEach(function (q) { if (seenOf(q.id) > 0) seen++; });
+    var ks = kScopeStats(catId), ksession = state.knowledge.session;
+    var kActive = !!(ksession && !ksession.done && ksession.scope === catId);
     var kRemain = kActive ? ksession.queue.length : (ks.total - ks.mastered);
     var kLabel = kActive ? '继续背本章知识（还剩 ' + kRemain + ' 条）' : (ks.mastered >= ks.total && ks.total > 0 ? '复习本章知识（已全部背熟）' : '背本章知识（' + ks.total + ' 条 · 已背熟 ' + ks.mastered + ' 条）');
     var rows = units.map(function (u) {
@@ -2610,39 +3343,323 @@
       if (isActive) side = '<span class="pill pill-teal">进行中</span><span class="unit-badge">已学 ' + active.learnedCount + ' / ' + active.ids.length + ' 题</span>';
       else if (done) side = '<span class="pill pill-pos">已完成</span><span class="unit-badge">正确率 ' + pctText(done.acc || 0) + '% · ' + done.attempts + ' 次作答</span>';
       else side = '<span class="unit-badge">' + u.ids.length + ' 题</span>';
-      return '<button type="button" class="unit-row' + (isActive ? ' is-active' : '') + '" data-action="unit-start" data-cat="' + esc(cat.id) + '" data-unit="' + u.index + '">' +
-        '<span class="unit-main"><span class="unit-title">' + esc(u.label) + ' · 第 ' + u.start + '–' + u.end + ' 题</span><span class="unit-sub">主题：' + esc(sub || cat.desc) + '</span></span>' +
+      return '<button type="button" class="unit-row' + (isActive ? ' is-active' : '') + '" data-action="unit-start" data-cat="' + esc(catId) + '" data-unit="' + u.index + '">' +
+        '<span class="unit-main"><span class="unit-title">' + esc(u.label) + ' · 第 ' + u.start + '–' + u.end + ' 题</span><span class="unit-sub">主题：' + esc(sub || kc.desc || '') + '</span></span>' +
         '<span class="unit-side">' + side + '</span><span class="chev">' + svg('chevron') + '</span></button>';
     }).join('');
+    var knowBox = ks.total
+      ? '<div class="cat-start-box cat-know-box"><div class="cat-start-label">第一步 · 背知识</div><h3>直接显示，一条条背熟</h3><p>本章 ' + ks.total + ' 条知识点，已背熟 ' + ks.mastered + ' 条。点“会了”进入下一条；“还不熟”会放到本轮末尾，稍后再背。</p><button type="button" class="btn primary" data-action="cat-start-knowledge" data-cat="' + esc(catId) + '">' + esc(kLabel) + '</button></div>'
+      : '<div class="cat-start-box cat-know-box"><div class="cat-start-label">第一步 · 背知识</div><h3>本章暂无知识点</h3><p>可以直接用下面的题目滚动检测；需要背的知识点可以在自建科目的数据里补充。</p></div>';
+    var quickBtn = qs.length
+      ? '<button type="button" class="btn" data-action="category-quick" data-cat="' + esc(catId) + '">速刷本章全部</button>'
+      : '<button type="button" class="btn" disabled>本章暂无题目</button>';
+    var listHtml = qs.length ? '<div class="cat-section-title"><span>滚动刷题 · 选一组开始</span><small>已练 ' + seen + ' / ' + qs.length + ' 题 · 已掌握 ' + qs.filter(function (q) { return isMasteredP(getP(q.id)); }).length + ' 题</small></div>' + '<div class="unit-list">' + (rows || '') + '</div>' : '';
     return '<div class="modal-overlay" data-overlay="1"><section class="modal wide" role="dialog" aria-modal="true" aria-labelledby="cat-modal-title">' +
-      '<div class="modal-head"><div><h2 id="cat-modal-title">' + esc(kcat.name) + '</h2><p class="modal-sub">' + esc(kcat.desc || cat.desc) + '</p></div><button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="关闭">' + svg('close') + '</button></div>' +
+      '<div class="modal-head"><div><h2 id="cat-modal-title">' + esc(kc.name) + '</h2><p class="modal-sub">' + esc(kc.desc || (cat && cat.desc) || '') + '</p></div><button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="关闭">' + svg('close') + '</button></div>' +
       '<div class="modal-body"><div class="cat-start-grid">' +
-        '<div class="cat-start-box cat-know-box"><div class="cat-start-label">第一步 · 背知识</div><h3>直接显示，一条条背熟</h3><p>本章 ' + ks.total + ' 条知识点，已背熟 ' + ks.mastered + ' 条。点“会了”进入下一条；“还不熟”会放到本轮末尾，稍后再背。</p><button type="button" class="btn primary" data-action="cat-start-knowledge" data-cat="' + esc(cat.id) + '">' + esc(kLabel) + '</button></div>' +
-        '<div class="cat-start-box"><div class="cat-start-label">第二步 · 滚动检测</div><h3>用题目检测记住了没有</h3><p>本章 ' + qs.length + ' 道题，分 ' + units.length + ' 组（每组 ' + size + ' 题）。建议先背知识，再选一组开始滚动。</p><div class="btn-row"><button type="button" class="btn" data-action="category-quick" data-cat="' + esc(cat.id) + '">速刷本章全部</button></div></div>' +
-      '</div>' +
-      '<div class="cat-section-title"><span>滚动刷题 · 选一组开始</span><small>已练 ' + seen + ' / ' + qs.length + ' 题 · 已掌握 ' + qs.filter(function (q) { return isMasteredP(getP(q.id)); }).length + ' 题</small></div><div class="unit-list">' + rows + '</div></div>' +
-      '<div class="modal-foot"><span class="foot-note">每组 ' + size + ' 题；可在“学习数据”调整每组题量。选一组即开始“新学 → 滚动强化 → 结课复习”。</span></div>' +
+        knowBox +
+        '<div class="cat-start-box"><div class="cat-start-label">第二步 · 滚动检测</div><h3>用题目检测记住了没有</h3><p>' + (qs.length ? '本章 ' + qs.length + ' 道题，分 ' + units.length + ' 组（每组 ' + size + ' 题）。建议先背知识，再选一组开始滚动。' : (ks.total ? '本章没有配套题目，先把上面的知识点背熟即可。' : '本章目前没有内容，可以回到首页切换章节。')) + '</p><div class="btn-row">' + quickBtn + '</div></div>' +
+      '</div>' + listHtml + '</div>' +
+      '<div class="modal-foot"><span class="foot-note">' + (qs.length ? '每组 ' + size + ' 题；可在“学习数据”调整每组题量。选一组即开始“新学 → 滚动强化 → 结课复习”。' : (ks.total ? '点“背本章知识”逐条背诵；关掉弹窗可回到首页看整体进度。' : '可以回到首页切换有内容的章节。')) + '</span></div>' +
     '</section></div>';
+  }
+  function courseRowHtml(c, active) {
+    var qn = countCourseQuestions(c), kn = countCourseKnowledge(c);
+    var tags = [];
+    if (active) tags.push('<span class="pill pill-teal">当前</span>');
+    tags.push('<span class="course-row-tag">' + (c.builtin ? '内置科目' : '自建科目') + '</span>');
+    return '<button type="button" class="course-row' + (active ? ' is-active' : '') + '" data-action="course-pick" data-id="' + esc(c.id) + '"' + (active ? ' aria-current="true"' : '') + '>' +
+      '<span class="course-row-main"><span class="course-row-name">' + esc(c.name) + '</span>' +
+      '<span class="course-row-meta">' + kn + ' 条知识点 · ' + qn + ' 道题</span></span>' +
+      '<span class="course-row-side">' + tags.join('') + '<span class="chev">' + svg(active ? 'check' : 'chevron') + '</span></span>' +
+    '</button>';
+  }
+  function courseSwitchModalHtml() {
+    var list = allCourses();
+    return '<div class="modal-overlay" data-overlay="1"><section class="modal narrow" role="dialog" aria-modal="true" aria-labelledby="course-switch-title">' +
+      '<div class="modal-head"><div><h2 id="course-switch-title">切换科目</h2><p class="modal-sub">每个科目单独保存进度、笔记、错题和导入题。当前在《' + esc(CURRENT_COURSE ? CURRENT_COURSE.name : '') + '》。</p></div><button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="关闭">' + svg('close') + '</button></div>' +
+      '<div class="modal-body"><div class="course-list">' + list.map(function (c) { return courseRowHtml(c, CURRENT_COURSE && c.id === CURRENT_COURSE.id); }).join('') + '</div></div>' +
+      '<div class="modal-foot"><button type="button" class="btn small" data-action="open-course-add">' + svg('plus') + '新增科目</button><div class="foot-actions"><button type="button" class="btn" data-action="close-modal">关闭</button></div></div>' +
+    '</section></div>';
+  }
+  function courseDataTemplateObject() {
+    return {
+      _说明: 'questions 里的题目可以按这个结构写；没有 id 会自动编号。single 的 answer 写选项下标（从 0 开始）或字母，multi 的 answer 写数组（如 ["A","C"]）。knowledge.cards 是背知识卡片，points 是字符串数组。',
+      name: '示例科目',
+      questions: {
+        meta: { course: '示例科目', title: '示例科目题库', version: '1.0', sources: [{ label: '自建科目', file: '手动整理' }], bySource: { '自建科目': 1 }, revisions: [] },
+        categories: [{ id: 'ch1', order: 1, name: '第一章 示例章节', short: '示例章节', desc: '这一章用来演示题目和知识点的写法' }],
+        questions: [{
+          id: 'demo-q1', type: 'single', category: 'ch1', topic: '示例知识点', level: 1,
+          stem: '示例：以下哪一项是这门课的学习目标？', options: ['掌握基本概念', '背下所有选项', '跳过例题', '只看标题'], answer: 0,
+          explain: '示例解析：先理解概念，再用题目检查。', sources: [{ code: 'CUSTOM', label: '自建科目', no: '' }]
+        }]
+      },
+      knowledge: {
+        meta: { title: '示例科目背知识清单', version: '1.0', note: '' },
+        categories: [{ id: 'ch1', order: 1, name: '第一章 示例章节', short: '示例章节', desc: '这一章用来演示题目和知识点的写法' }],
+        cards: [{ id: 'demo-k1', category: 'ch1', topic: '示例知识点', title: '示例知识点', points: ['第一条要点', '第二条要点'], tip: '可选的记忆提示' }]
+      }
+    };
+  }
+  function courseAddModalHtml() {
+    var d = ui.courseDraft;
+    var example = JSON.stringify(courseDataTemplateObject(), null, 2);
+    return '<div class="modal-overlay" data-overlay="1"><section class="modal wide" role="dialog" aria-modal="true" aria-labelledby="course-add-title">' +
+      '<div class="modal-head"><div><h2 id="course-add-title">新增科目</h2><p class="modal-sub">先填科目名称，再决定要不要同时导入科目数据。也可以先建一个空科目，之后在题库里导入题目。</p></div><button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="关闭">' + svg('close') + '</button></div>' +
+      '<div class="modal-body">' +
+        '<label class="note-label" for="course-add-name">科目名称</label>' +
+        '<input id="course-add-name" class="import-text course-name-input" type="text" maxlength="40" data-autofocus placeholder="例如：机械工程基础" value="' + esc(d.name) + '">' +
+        '<div class="import-help"><h3>科目数据（可选）</h3><ul>' +
+          '<li>顶层是一个 JSON 对象，可以同时包含 <code>questions</code>（题库）和 <code>knowledge</code>（背知识点）。</li>' +
+          '<li><code>questions.questions</code> 里每题写 <code>type</code>（single、multi、judge、fill、short）和 <code>stem</code>，其余写法和题库导入题目一致；<code>category</code> 对应章节 id。</li>' +
+          '<li><code>questions.categories</code> 是题库章节，<code>knowledge.categories</code> 是背知识章节，<code>knowledge.cards</code> 是知识卡片（每条包含 id、category、title、points）。</li>' +
+          '<li>两个部分都可以省略；只建空科目时直接留空。</li>' +
+        '</ul>' +
+        '<details class="import-example"><summary>查看完整示例 JSON</summary><pre>' + esc(example) + '</pre></details>' +
+        '<div class="import-file-row"><button type="button" class="btn small" data-action="course-data-template">' + svg('download') + '下载模板</button>' +
+          '<button type="button" class="btn small" data-action="course-data-choose-file">' + svg('upload') + '选择 JSON 文件</button>' +
+          '<span class="import-file-name">' + (d.fileName ? '已读取：' + esc(d.fileName) : '没有现成的数据可以先不选') + '</span>' +
+          '<input type="file" id="course-data-file" accept=".json,application/json" hidden></div>' +
+        '</div>' +
+        '<label class="note-label" for="course-data-text">科目数据 JSON</label>' +
+        '<textarea id="course-data-text" class="import-text" spellcheck="false" placeholder="可选：在这里粘贴科目数据 JSON，或点上面的“选择 JSON 文件”">' + esc(d.text) + '</textarea>' +
+        '<div id="course-add-error" class="field-error" role="alert">' + (d.error ? esc(d.error) : '') + '</div>' +
+      '</div>' +
+      '<div class="modal-foot"><span class="foot-note">创建后会直接切换到新科目。科目数据和进度都只保存在这台浏览器里。</span><div class="foot-actions"><button type="button" class="btn" data-action="close-modal">取消</button><button type="button" class="btn primary" data-action="course-add">创建并切换</button></div></div>' +
+    '</section></div>';
+  }
+  function openCourseAddModal() {
+    ui.courseDraft = { name: '', text: '', fileName: '', error: '' };
+    openModal({ type: 'courseAdd' });
+  }
+  function downloadCourseTemplate() {
+    try {
+      var text = JSON.stringify(courseDataTemplateObject(), null, 2);
+      var blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = '刻题新增科目模板.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 2000);
+      toast('科目数据模板已下载');
+    } catch (e) { toast('浏览器未能下载模板，可展开“完整示例 JSON”手动复制'); }
+  }
+  function readCourseDataFile(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      ui.courseDraft.text = String(reader.result || '');
+      ui.courseDraft.fileName = file.name || '';
+      ui.courseDraft.error = '';
+      if (ui.modal && ui.modal.type === 'courseAdd') renderModal();
+      toast('已读取 ' + (file.name || 'JSON 文件'));
+    };
+    reader.onerror = function () { toast('读取文件失败，请确认它是 UTF-8 编码的 JSON 文件'); };
+    reader.readAsText(file, 'utf-8');
+  }
+  function normalizeCourseQuestion(raw, index) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('第 ' + (index + 1) + ' 道题不是对象');
+    var type = String(raw.type || '').trim().toLowerCase();
+    if (!TYPE[type]) throw new Error('第 ' + (index + 1) + ' 道题的 type 需要是 single、multi、judge、fill、short 之一');
+    var stem = typeof raw.stem === 'string' ? raw.stem.trim() : '';
+    if (!stem) throw new Error('第 ' + (index + 1) + ' 道题缺少题干 stem');
+    if (stem.length > 4000) throw new Error('第 ' + (index + 1) + ' 道题题干太长（上限 4000 字）');
+    var id = typeof raw.id === 'string' ? raw.id.trim() : '';
+    if (!id) id = 'cq-' + Date.now().toString(36) + '-' + (index + 1).toString(36);
+    if (!/^[A-Za-z0-9_-]{1,60}$/.test(id)) throw new Error('第 ' + (index + 1) + ' 道题的 id 只能包含字母、数字、下划线和连字符（最长 60）');
+    var q = {
+      id: id, type: type, category: String(raw.category || 'general').trim() || 'general',
+      topic: typeof raw.topic === 'string' && raw.topic.trim() ? raw.topic.trim().slice(0, 80) : '科目题目',
+      stem: stem, level: (Number(raw.level) === 2 || Number(raw.level) === 3) ? Number(raw.level) : 1,
+      explain: typeof raw.explain === 'string' ? raw.explain.trim().slice(0, 20000) : '',
+      sources: Array.isArray(raw.sources) ? raw.sources.filter(function (x) { return x && typeof x === 'object'; }).map(function (x) { return Object.assign({ code: 'CUSTOM', label: '自建科目', no: '' }, x); }) : [{ code: 'CUSTOM', label: '自建科目', no: '' }]
+    };
+    if (typeof raw.image === 'string' && raw.image.trim()) q.image = raw.image.trim().slice(0, 2000);
+    if (type === 'single' || type === 'multi') {
+      if (!Array.isArray(raw.options) || raw.options.length < 2 || raw.options.length > 6) throw new Error('第 ' + (index + 1) + ' 道题的 options 需要 2 到 6 个选项');
+      var optImgs = [];
+      if (raw.optionImages != null) {
+        if (!Array.isArray(raw.optionImages)) throw new Error('第 ' + (index + 1) + ' 道题的 optionImages 需要和 options 等长的数组');
+        if (raw.optionImages.length > raw.options.length) throw new Error('第 ' + (index + 1) + ' 道题的 optionImages 不能比 options 更长');
+        raw.optionImages.forEach(function (s) { optImgs.push(typeof s === 'string' ? s.trim().slice(0, 2000) : ''); });
+        while (optImgs.length < raw.options.length) optImgs.push('');
+      }
+      var opts = raw.options.map(function (o, i) {
+        var text = typeof o === 'string' ? o.trim() : '';
+        if (!text && !optImgs[i]) throw new Error('第 ' + (index + 1) + ' 道题的第 ' + (i + 1) + ' 个选项既没有文字也没有图片');
+        return text;
+      });
+      var idx = -1, ans = raw.answer;
+      if (type === 'single') {
+        if (typeof ans === 'number' && Number.isInteger(ans)) idx = ans;
+        else if (typeof ans === 'string') {
+          var at = ans.trim();
+          if (/^[A-Fa-f]$/.test(at)) idx = at.toUpperCase().charCodeAt(0) - 65;
+          else if (/^[0-9]+$/.test(at)) idx = parseInt(at, 10);
+          else idx = opts.indexOf(at);
+        }
+        if (idx < 0 || idx >= opts.length) throw new Error('第 ' + (index + 1) + ' 道题的 answer 需要是选项下标、选项字母或与选项一致的文字');
+        q.options = opts; q.answer = idx; q.answerText = opts[idx];
+      } else {
+        var list = Array.isArray(ans) ? ans.slice() : [ans];
+        if (typeof ans === 'string') {
+          var mt = ans.trim();
+          if (/^[A-Fa-f]{2,6}$/.test(mt)) list = mt.split('');
+          else if (/[,\s，;；|]/.test(mt)) list = mt.split(/[,\s，;；|]+/).filter(Boolean);
+        }
+        var picks = [];
+        list.forEach(function (item) {
+          var ii = -1;
+          if (typeof item === 'number' && Number.isInteger(item)) ii = item;
+          else if (typeof item === 'string') {
+            var s = item.trim();
+            if (/^[A-Fa-f]$/.test(s)) ii = s.toUpperCase().charCodeAt(0) - 65;
+            else if (/^[0-9]+$/.test(s)) ii = parseInt(s, 10);
+            else ii = opts.indexOf(s);
+          }
+          if (ii < 0 || ii >= opts.length) throw new Error('第 ' + (index + 1) + ' 道题的 multi answer 需要是选项下标、字母或选项文字');
+          if (picks.indexOf(ii) < 0) picks.push(ii);
+        });
+        if (!picks.length) throw new Error('第 ' + (index + 1) + ' 道题的 multi answer 至少要选一个选项');
+        picks.sort(function (a, b) { return a - b; });
+        q.options = opts; q.answer = picks; q.answerText = picks.map(function (i) { return optionLetter(i) + '. ' + opts[i]; }).join('；');
+      }
+      if (optImgs.some(function (s) { return !!s; })) q.optionImages = optImgs;
+    } else if (type === 'judge') {
+      var ji = parseJudgeAnswer(raw.answer);
+      q.options = ['正确', '错误']; q.answer = ji; q.answerText = q.options[ji];
+    } else if (type === 'fill') {
+      var list = Array.isArray(raw.answer) ? raw.answer : [raw.answer];
+      list = list.filter(function (a) { return typeof a === 'string' && a.trim(); }).map(function (a) { return a.trim(); });
+      if (!list.length) throw new Error('第 ' + (index + 1) + ' 道题的 answer 需要是非空字符串或字符串数组');
+      var accept = [];
+      var extra = raw.accept == null ? [] : (Array.isArray(raw.accept) ? raw.accept : [raw.accept]);
+      list.concat(extra).forEach(function (a) { if (typeof a === 'string' && a.trim() && accept.indexOf(a.trim()) < 0) accept.push(a.trim()); });
+      q.answer = list[0]; q.answerText = list[0]; q.accept = accept;
+    } else {
+      var ref = typeof raw.reference === 'string' ? raw.reference.trim() : (typeof raw.answer === 'string' ? raw.answer.trim() : '');
+      if (!ref) throw new Error('第 ' + (index + 1) + ' 道题的 short 类型需要 reference 参考答案');
+      q.reference = ref.slice(0, 10000); q.answer = ''; q.answerText = '见参考答案';
+    }
+    return q;
+  }
+  function parseCourseQuestionsInput(input, courseName) {
+    var pkg;
+    if (Array.isArray(input)) pkg = { questions: input };
+    else if (input && typeof input === 'object') pkg = input;
+    else throw new Error('questions 需要是题库对象或题目数组。');
+    var arr = Array.isArray(pkg.questions) ? pkg.questions : null;
+    if (!arr) throw new Error('questions.questions 需要是题目数组。');
+    var qs = [], seenIds = new Set();
+    arr.forEach(function (raw, i) {
+      var q = normalizeCourseQuestion(raw, i);
+      if (seenIds.has(q.id)) throw new Error('第 ' + (i + 1) + ' 道题的 id 与前面重复：' + q.id);
+      seenIds.add(q.id); qs.push(q);
+    });
+    var cats = Array.isArray(pkg.categories) ? pkg.categories.filter(function (c) { return c && typeof c === 'object' && c.id; }).map(function (c) {
+      return { id: String(c.id), order: Number(c.order) || 0, name: String(c.name || c.id), short: String(c.short || String(c.name || c.id).slice(0, 4)), desc: String(c.desc || ''), count: Number(c.count) || 0, counts: Object.assign({}, c.counts || {}) };
+    }) : [];
+    var seenCats = new Set(), uniqueCats = [];
+    cats.forEach(function (c) { if (!seenCats.has(c.id)) { seenCats.add(c.id); uniqueCats.push(c); } });
+    var maxOrder = uniqueCats.reduce(function (m, c) { return Math.max(m, c.order || 0); }, 0);
+    qs.forEach(function (q) {
+      if (!seenCats.has(q.category)) {
+        seenCats.add(q.category); maxOrder++;
+        uniqueCats.push({ id: q.category, order: maxOrder, name: q.category === 'general' ? '未分类' : q.category, short: '其他', desc: '', count: 0, counts: {} });
+      }
+    });
+    var meta = Object.assign(defaultQuizMeta(courseName), pkg.meta && typeof pkg.meta === 'object' ? pkg.meta : {});
+    meta.course = courseName; meta.total = qs.length;
+    return normalizeQuizData({ meta: meta, categories: uniqueCats, questions: qs }, courseName);
+  }
+  function parseCourseKnowledgeInput(input, courseName) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('knowledge 需要是包含 categories 和 cards 的对象。');
+    if (input.cards != null && !Array.isArray(input.cards)) throw new Error('knowledge.cards 需要是数组。');
+    if (input.categories != null && !Array.isArray(input.categories)) throw new Error('knowledge.categories 需要是数组。');
+    var cards = Array.isArray(input.cards) ? input.cards : [];
+    var seen = new Set();
+    cards.forEach(function (c, i) {
+      if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Error('knowledge.cards 第 ' + (i + 1) + ' 条不是对象');
+      if (!c.id || !String(c.id).trim()) throw new Error('knowledge.cards 第 ' + (i + 1) + ' 条缺少 id');
+      if (seen.has(String(c.id))) throw new Error('knowledge.cards 第 ' + (i + 1) + ' 条 id 重复：' + c.id);
+      seen.add(String(c.id));
+      if (!c.title || !String(c.title).trim()) throw new Error('knowledge.cards 第 ' + (i + 1) + ' 条缺少 title');
+      if (!Array.isArray(c.points) || !c.points.length) throw new Error('knowledge.cards 第 ' + (i + 1) + ' 条的 points 需要是非空数组');
+    });
+    var cats = Array.isArray(input.categories) ? input.categories : [];
+    var catSeen = new Set();
+    cats.forEach(function (c, i) {
+      if (!c || typeof c !== 'object' || !c.id) throw new Error('knowledge.categories 第 ' + (i + 1) + ' 条缺少 id');
+      if (catSeen.has(String(c.id))) throw new Error('knowledge.categories id 重复：' + c.id);
+      catSeen.add(String(c.id));
+    });
+    return normalizeKnowledgeData({ meta: input.meta || {}, categories: cats, cards: cards }, courseName);
+  }
+  function createCourseFromDraft() {
+    var nameEl = $('#course-add-name'), textEl = $('#course-data-text');
+    if (nameEl) ui.courseDraft.name = nameEl.value;
+    if (textEl) ui.courseDraft.text = textEl.value;
+    var fail = function (message) { ui.courseDraft.error = message; renderModal(); };
+    var name = String(ui.courseDraft.name || '').trim();
+    if (!name) return fail('先给科目起个名字。');
+    if (name.length > 40) return fail('科目名称最多 40 个字。');
+    var dup = allCourses().some(function (c) { return c.name.toLowerCase() === name.toLowerCase(); });
+    if (dup) return fail('已经有一个同名科目，换个名字。');
+    var text = String(ui.courseDraft.text || '').trim();
+    var qpkg = null, kpkg = null;
+    if (text) {
+      var parsed;
+      try { parsed = JSON.parse(text); }
+      catch (e) { return fail('科目数据 JSON 解析失败：' + e.message); }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fail('科目数据 JSON 顶层需要是对象。');
+      if (parsed.questions == null && parsed.knowledge == null) return fail('科目数据里至少要包含 questions 或 knowledge 其中一项；只建空科目的话，把文本框留空。');
+      try {
+        if (parsed.questions != null) qpkg = parseCourseQuestionsInput(parsed.questions, name);
+        if (parsed.knowledge != null) kpkg = parseCourseKnowledgeInput(parsed.knowledge, name);
+      } catch (e) { return fail(e.message || '科目数据格式有误'); }
+    }
+    var course = normalizeCourseDefinition({
+      id: newCourseId(), name: name, short: name.slice(0, 6), builtin: false, createdAt: Date.now(),
+      questions: qpkg || normalizeQuizData(null, name), knowledge: kpkg || normalizeKnowledgeData(null, name)
+    }, false);
+    if (!course) return fail('科目标识无效，请重试。');
+    CUSTOM_COURSES.push(course);
+    if (!persistCustomCourses()) {
+      CUSTOM_COURSES.pop();
+      return fail('写入浏览器本地存储失败：空间可能已满。');
+    }
+    ui.courseDraft = { name: '', text: '', fileName: '', error: '' };
+    closeModal(false);
+    switchCourse(course.id);
+    toast('已创建并切换到 ' + course.name);
   }
   function questionModalHtml(m) {
     var q = QMAP.get(m.qid); if (!q) return '';
     var cat = CATMAP.get(q.category) || {}, p = getP(q.id), fav = isFav(q.id);
     var stemHtml = esc(q.stem);
-    var fig = q.image ? '<div class="detail-image"><img src="' + esc(q.image) + '" alt="' + esc(imageCaption(q.image)) + '"></div>' : '';
-    var optsHtml = '';
-    if (q.type === 'single' || q.type === 'judge') {
-      optsHtml = '<div class="options static">' + q.options.map(function (o, i) {
-        var ok = i === q.answer;
-        return '<div class="option' + (ok ? ' is-correct' : '') + '"><span class="option-key">' + 'ABCD'[i] + '</span><span class="option-text">' + esc(o) + '</span><span class="option-mark" aria-hidden="true">' + (ok ? svg('check') : '') + '</span></div>';
+    var fig = q.image ? '<div class="detail-image"><img class="zoomable-img" src="' + esc(assetUrl(q.image)) + '" alt="' + esc(imageCaption(q.image)) + '" data-action="zoom-image" data-src="' + esc(q.image) + '" data-caption="' + esc(imageCaption(q.image)) + '" title="点击放大查看"></div>' : '';
+    var optsHtml = '', modalLay = null;
+    if (q.type === 'single' || q.type === 'judge' || q.type === 'multi') {
+      modalLay = optionsLayoutInfo(q);
+      optsHtml = '<div class="options static' + (modalLay.optCls ? ' ' + modalLay.optCls : '') + '" data-count="' + modalLay.count + '">' + q.options.map(function (o, i) {
+        var ok = q.type === 'multi' ? q.answer.indexOf(i) >= 0 : i === q.answer;
+        var hasImg = !!(q.optionImages && q.optionImages[i]);
+        var trimmed = o == null ? '' : String(o).trim();
+        var ocls = 'option' + (ok ? ' is-correct' : '') + (hasImg ? (trimmed ? ' has-media' : ' has-media is-img-only') : '');
+        return '<div class="' + ocls + '"><span class="option-key">' + optionLetter(i) + '</span><span class="option-text">' + esc(o) + optionMediaHtml(q, i, true) + '</span><span class="option-mark" aria-hidden="true">' + (ok ? svg('check') : '') + '</span></div>';
       }).join('') + '</div>';
     }
+    var detailStage = (fig || optsHtml)
+      ? '<div class="detail-stage' + (q.image && modalLay && modalLay.hasOptImgs ? ' has-split' : '') + '">' + fig + optsHtml + '</div>'
+      : '';
     var box = '';
+    var explainMediaHtml = renderMediaGallery(mediaListOf(q.explainImage, q.explainImages), 'explain-media', '答案详解图示');
     if (q.type === 'short') {
-      box = '<div class="detail-answer-box"><h3>参考答案</h3><pre class="ref-text">' + esc(q.reference || '') + '</pre></div>';
+      box = '<div class="detail-answer-box"><h3>参考答案</h3><pre class="ref-text">' + esc(q.reference || '') + '</pre>' + (q.explain || explainMediaHtml ? '<div class="detail-explain"><strong class="detail-explain-title">解析</strong>' + esc(q.explain || '') + explainMediaHtml + '</div>' : '') + '</div>';
     } else {
       var accept = '';
       if (q.type === 'fill' && q.accept && q.accept.length > 1) accept = '<div class="detail-accept">也可写作：' + esc(q.accept.slice(1).join(' / ')) + '</div>';
-      box = '<div class="detail-answer-box"><h3>' + (q.type === 'fill' ? '参考答案' : '正确答案') + '</h3><div class="detail-answer">' + esc(q.type === 'fill' ? q.answer : answerPlain(q)) + '</div>' + accept + '<div class="detail-explain"><strong class="detail-explain-title">解析</strong>' + esc(q.explain || '题库未附详细解析，记住上面的正确答案即可。') + '</div></div>';
+      box = '<div class="detail-answer-box"><h3>' + (q.type === 'fill' ? '参考答案' : '正确答案') + '</h3><div class="detail-answer">' + esc(q.type === 'fill' ? q.answer : answerPlain(q)) + '</div>' + accept + '<div class="detail-explain"><strong class="detail-explain-title">解析</strong>' + esc(q.explain || (explainMediaHtml ? '' : '题库未附详细解析，记住上面的正确答案即可。')) + explainMediaHtml + '</div></div>';
     }
     var rev = q.revised && q.revision ? '<div class="revision-note">已订正：原答案/结论为“' + esc(q.revision.old) + '”，现为“' + esc(q.revision.new) + '”。' + esc(q.revision.reason) + '</div>' : '';
     var src = q.sources.map(function (s) { return esc(s.label) + ' ' + esc(s.no); }).join('；');
@@ -2651,13 +3668,14 @@
     else statsLine += ' · 还没有作答记录';
     return '<div class="modal-overlay" data-overlay="1"><section class="modal wide" role="dialog" aria-modal="true" aria-labelledby="q-modal-title">' +
       '<div class="modal-head"><div><div class="detail-meta"><span>' + TYPE[q.type].label + '</span><i class="sep"></i><span>' + esc(cat.name || '') + '</span><i class="sep"></i><span>' + esc(q.topic) + '</span><i class="sep"></i><span>真题难度 · ' + (LEVELS[q.level] || '基础') + '</span><i class="sep"></i><span>' + q.id.toUpperCase() + '</span></div><h2 id="q-modal-title" class="sr-only">题目详情</h2><div class="detail-stem">' + stemHtml + '</div></div><button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="关闭">' + svg('close') + '</button></div>' +
-      '<div class="modal-body">' + fig + optsHtml + box + rev + noteEditorHtml(q, 'modal-note-text') + '<div class="detail-source">来源：' + esc(src) + '<br><span class="detail-stats">' + esc(statsLine) + '</span></div></div>' +
+      '<div class="modal-body">' + detailStage + box + rev + noteEditorHtml(q, 'modal-note-text') + '<div class="detail-source">来源：' + esc(src) + '<br><span class="detail-stats">' + esc(statsLine) + '</span></div></div>' +
       '<div class="modal-foot"><div class="detail-foot-left"><button type="button" class="fav-text-btn' + (fav ? ' is-fav' : '') + '" data-action="toggle-fav" data-id="' + q.id + '" aria-pressed="' + fav + '">' + svg('star') + (fav ? '已收藏' : '收藏本题') + '</button></div><div class="foot-actions"><button type="button" class="btn" data-action="close-modal">关闭</button></div></div>' +
     '</section></div>';
   }
   function importTemplateObject() {
     return { questions: [
       { type: 'single', stem: '示例：以下哪一项属于人工智能的三要素？', options: ['数据', '网络', '显示器', '键盘'], answer: 'A', explain: '人工智能的三要素是数据、算法、算力。', level: 1, topic: '第一章 概述' },
+      { type: 'multi', stem: '示例：下列哪些属于输出设备？', options: ['显示器', '打印机', '扫描仪', '音箱'], answer: ['A', 'B', 'D'], explain: '显示器、打印机、音箱是输出设备，扫描仪是输入设备。', level: 1, topic: '第一章 概述' },
       { type: 'judge', stem: '示例：无损压缩可以完整还原原始数据。', answer: '正确', explain: '无损压缩只去掉冗余，解压后与原数据完全一致。', level: 1 },
       { type: 'fill', stem: '示例：标准 ASCII 码用几位二进制表示一个字符？只填数字。', answer: '7', accept: ['七'], explain: '标准 ASCII 是 7 位，扩展 ASCII 是 8 位。', level: 1 },
       { type: 'short', stem: '示例：简述 K-means 聚类的基本步骤。', reference: '选定 K 和初始质心；把每个样本分到最近的质心；用簇内均值更新质心；重复直到质心不再变化或达到最大迭代次数。', explain: '目标是最小化簇内误差平方和。', level: 2 }
@@ -2681,12 +3699,12 @@
       '<div class="modal-body">' +
         '<div class="import-help"><h3>格式说明</h3><ul>' +
           '<li>最外层写 <code>{"questions": [...]}</code>，也可以直接写一个题目数组。</li>' +
-          '<li>每题必填 <code>type</code>（single 单选、judge 判断、fill 填空、short 主观题）和 <code>stem</code>（题干）。</li>' +
-          '<li><code>single</code>：<code>options</code> 写 2–4 个选项，<code>answer</code> 写正确选项字母（如 "B"）；<code>judge</code>：<code>answer</code> 写 "正确" 或 "错误"。</li>' +
+          '<li>每题必填 <code>type</code>（single 单选、multi 多选、judge 判断、fill 填空、short 主观题）和 <code>stem</code>（题干）。</li>' +
+          '<li><code>single</code> / <code>multi</code>：<code>options</code> 写 2–6 个选项；<code>single</code> 的 <code>answer</code> 写正确选项字母（如 "B"），<code>multi</code> 写数组（如 ["A","C"]）；<code>judge</code>：<code>answer</code> 写 "正确" 或 "错误"。</li>' +
           '<li><code>fill</code>：<code>answer</code> 写答案（多个可接受答案用数组），<code>accept</code> 可选；<code>short</code>：<code>reference</code> 写参考答案。</li>' +
-          '<li>可选字段：<code>explain</code>（解析）、<code>level</code>（1 基础 / 2 进阶 / 3 挑战）、<code>topic</code>（知识点）、<code>id</code>（再次导入时覆盖同 id 的题）。</li>' +
+          '<li>可选字段：<code>explain</code>（解析）、<code>level</code>（1 基础 / 2 进阶 / 3 挑战）、<code>topic</code>（知识点）、<code>id</code>（再次导入时覆盖同 id 的题）、<code>image</code>（题干图地址）、<code>optionImages</code>（与选项等长的图片地址数组）。</li>' +
         '</ul>' +
-        '<details class="import-example"><summary>查看四种题型的完整示例 JSON</summary><pre>' + esc(example) + '</pre></details>' +
+        '<details class="import-example"><summary>查看五种题型的完整示例 JSON</summary><pre>' + esc(example) + '</pre></details>' +
         '<div class="import-file-row"><button type="button" class="btn small" data-action="import-template">' + svg('download') + '下载模板</button>' +
           '<button type="button" class="btn small" data-action="import-choose-file">' + svg('upload') + '选择 JSON 文件</button>' +
           '<span class="import-file-name">' + (d.fileName ? '已读取：' + esc(d.fileName) : '也可以先下载模板，照着改成自己的题') + '</span>' +
@@ -2834,8 +3852,24 @@
     var action = el.dataset.action;
     switch (action) {
       case 'open-menu': e.preventDefault(); openMenu(); break;
+      case 'zoom-image': e.preventDefault(); e.stopPropagation(); openLightbox(el.dataset.src || el.getAttribute('src'), el.dataset.caption || el.getAttribute('alt') || ''); break;
+      case 'close-lightbox': e.preventDefault(); e.stopPropagation(); closeLightbox(); break;
       case 'close-menu': e.preventDefault(); closeMenu(true); break;
       case 'open-category': e.preventDefault(); openCategoryModal(el.dataset.cat); break;
+      case 'open-course-switch': e.preventDefault(); if (ui.menuOpen) closeMenu(false); openModal({ type: 'courseSwitch' }); break;
+      case 'course-pick': e.preventDefault(); (function () {
+        var cid = el.dataset.id || '';
+        if (!cid || !courseById(cid)) return;
+        if (CURRENT_COURSE && cid === CURRENT_COURSE.id) { closeModal(false); return; }
+        closeModal(false);
+        switchCourse(cid);
+      })(); break;
+      case 'open-course-add': e.preventDefault(); openCourseAddModal(); break;
+      case 'course-add': e.preventDefault(); createCourseFromDraft(); break;
+      case 'course-data-template': e.preventDefault(); downloadCourseTemplate(); break;
+      case 'course-data-choose-file': e.preventDefault(); (function () { var inp = $('#course-data-file'); if (inp) inp.click(); })(); break;
+      case 'k-prev': e.preventDefault(); moveKnowledge(-1); break;
+      case 'k-next': e.preventDefault(); moveKnowledge(1); break;
       case 'close-modal': e.preventDefault(); closeModal(); break;
       case 'confirm-ok': e.preventDefault(); if (ui.modal && typeof ui.modal.onConfirm === 'function') { var fn = ui.modal.onConfirm; closeModal(false); fn(); } break;
       case 'start-recommended':
@@ -2896,7 +3930,8 @@
       case 'export-data': e.preventDefault(); exportData(); break;
       case 'import-data': e.preventDefault(); var fi = $('#import-file'); if (fi) fi.click(); break;
       case 'ask-reset': e.preventDefault(); askReset(); break;
-      case 'answer': e.preventDefault(); if (!el.disabled) submitChoice(Number(el.dataset.idx)); break;
+      case 'answer': e.preventDefault(); if (!el.disabled) handleAnswerClick(Number(el.dataset.idx)); break;
+      case 'submit-multi': e.preventDefault(); submitMulti(); break;
       case 'submit-fill': e.preventDefault(); submitFill(); break;
       case 'short-reveal': e.preventDefault(); revealShort(); break;
       case 'short-rate': e.preventDefault(); rateShort(el.dataset.known === '1'); break;
@@ -2969,6 +4004,16 @@
     if (t.id === 'ai-input') { ai.draft = t.value; return; }
     if (t.id === 'ai-key-input') { ai.keyDraft = t.value; return; }
     if (t.id === 'import-text') { ui.importDraft.text = t.value; return; }
+    if (t.id === 'course-add-name') {
+      ui.courseDraft.name = t.value;
+      if (ui.courseDraft.error) { ui.courseDraft.error = ''; var ce1 = $('#course-add-error'); if (ce1) ce1.textContent = ''; }
+      return;
+    }
+    if (t.id === 'course-data-text') {
+      ui.courseDraft.text = t.value;
+      if (ui.courseDraft.error) { ui.courseDraft.error = ''; var ce2 = $('#course-add-error'); if (ce2) ce2.textContent = ''; }
+      return;
+    }
     if (t.id === 'bank-search') {
       ui.bank.search = t.value;
       if (searchComposing) return;
@@ -3018,6 +4063,7 @@
     else if (t.id === 'bank-shuffle') { ui.bank.shuffle = t.checked; }
     else if (t.id === 'import-file') { var f = t.files && t.files[0]; t.value = ''; if (f) importFile(f); }
     else if (t.id === 'import-q-file') { var qf = t.files && t.files[0]; t.value = ''; if (qf) readImportFile(qf); }
+    else if (t.id === 'course-data-file') { var cf = t.files && t.files[0]; t.value = ''; if (cf) readCourseDataFile(cf); }
     else if (t.id === 'theme-color-custom') { if (ui.modal && ui.modal.type === 'theme') renderModal(); }
     else if (t.id === 'theme-bg-file') { var bgf = t.files && t.files[0]; t.value = ''; if (bgf) compressThemeImage(bgf); }
     else if (t.id === 'theme-bg-veil') { clearTimeout(themeSaveTimer); themeSaveTimer = null; saveTheme(); }
@@ -3042,6 +4088,11 @@
     }
     if (ctrlDown) ctrlCombo = true;
     if (e.isComposing || e.keyCode === 229) return;
+    // Lightbox first
+    if (ui.lightbox) {
+      if (e.key === 'Escape') { e.preventDefault(); closeLightbox(); }
+      return;
+    }
     // Modal first
     if (ui.modal) {
       if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
@@ -3058,16 +4109,23 @@
     if (ui.menuOpen) { if (e.key === 'Escape') { e.preventDefault(); closeMenu(true); } return; }
     // AI 面板浮在页面上但不锁滚动，键盘事件先归它管，别透到背后的速刷快捷键。
     var inAiPanel = !!(e.target && e.target.closest && e.target.closest('#ai-float-root'));
+    // AI 面板开着时，人在页面哪块都先收面板，免得还要先点回面板里按 Esc。
+    if (e.key === 'Escape' && ai.open) { e.preventDefault(); closeAiPanel(); return; }
     if (inAiPanel) {
-      if (e.key === 'Escape') { e.preventDefault(); closeAiPanel(); return; }
       if (e.target.id === 'ai-input' && e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); aiSend(); return; }
       if (e.target.id === 'ai-key-input' && e.key === 'Enter') { e.preventDefault(); saveAiKeyFromInput(); return; }
       return;
     }
     var route = currentRoute();
+    // 所有页面都能按 Esc 退出：速刷和滚动学习保存进度，其余页面回首页。
+    if (e.key === 'Escape' && route !== 'home') {
+      e.preventDefault();
+      if (route === 'quick' || route === 'cike') exitQuizWithSave(route);
+      else go('#/home');
+      return;
+    }
     if (route === 'quick' || route === 'cike') {
       if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); toggleQuizNote(); return; }
-      if (e.key === 'Escape') { e.preventDefault(); exitQuizWithSave(route); return; }
     }
     if (isTypingTarget(e.target)) {
       if (e.target.id === 'quick-pos' && e.key === 'Enter') { e.preventDefault(); jumpQuickTo(e.target.value); return; }
@@ -3086,10 +4144,16 @@
     }
     if (route === 'learn') {
       var tag = active && active.tagName ? active.tagName.toUpperCase() : '';
-      if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       var ks = state.knowledge.session; if (!ks || ks.done) return;
-      if (e.key === 'Enter' || e.key === '1') { e.preventDefault(); markKnowledge(true); }
-      else if (e.key === '2') { e.preventDefault(); markKnowledge(false); }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        moveKnowledge(e.key === 'ArrowLeft' ? -1 : 1);
+        return;
+      }
+      if (tag === 'BUTTON' || tag === 'A') return;
+      if (e.key === 'Enter') { e.preventDefault(); markKnowledge(true); }
+      else if (e.key === 'Backspace') { e.preventDefault(); markKnowledge(false); }
       return;
     }
     if (route !== 'cike' && route !== 'quick') return;
@@ -3102,8 +4166,12 @@
       return;
     }
     if (q.type === 'single') {
-      var mapA = { a: 0, b: 1, c: 2, d: 3, '1': 0, '2': 1, '3': 2, '4': 3, A: 0, B: 1, C: 2, D: 3 };
-      if (Object.prototype.hasOwnProperty.call(mapA, k)) { e.preventDefault(); submitChoice(mapA[k]); }
+      var si = optionIndexFromKey(k, q.options.length);
+      if (si >= 0) { e.preventDefault(); submitChoice(si); }
+    } else if (q.type === 'multi') {
+      var mi = optionIndexFromKey(k, q.options.length);
+      if (mi >= 0) { e.preventDefault(); toggleMultiOption(mi); }
+      else if (k === 'Enter') { e.preventDefault(); submitMulti(); }
     } else if (q.type === 'judge') {
       var mapJ = { a: 0, b: 1, A: 0, B: 1, '1': 0, '2': 1, t: 0, f: 1, T: 0, F: 1 };
       if (Object.prototype.hasOwnProperty.call(mapJ, k)) { e.preventDefault(); submitChoice(mapJ[k]); }
@@ -3147,11 +4215,13 @@
   }
   hydrateQuickPending();
   applyTheme();
+  refreshCourseChrome();
   render();
   window.__KETI_READY__ = true;
   window.__KETI_DEBUG__ = {
     snapshot: function () {
-      return { route: currentRoute(), state: JSON.parse(JSON.stringify(state)), quizUI: { responded: quizUI.responded, result: quizUI.result, selected: quizUI.selected, input: quizUI.input, revealed: quizUI.revealed, noteOpen: quizUI.noteOpen }, theme: { accent: theme.accent, bgVeil: theme.bgVeil, panelAlpha: theme.panelAlpha, hasBg: !!theme.bgImage }, ai: { open: ai.open, tab: ai.tab, hasKey: !!ai.key, busy: ai.busy, messages: ai.messages.length, blocked: ai.blocked, popupOpen: !!(aiPopup && !aiPopup.closed) } };
+      var ks = state.knowledge.session;
+      return { route: currentRoute(), courseId: CURRENT_COURSE ? CURRENT_COURSE.id : '', courseName: CURRENT_COURSE ? CURRENT_COURSE.name : '', courses: allCourses().map(function (c) { return { id: c.id, name: c.name, builtin: !!c.builtin, questions: countCourseQuestions(c), knowledge: countCourseKnowledge(c) }; }), knowledgeCurrent: currentKnowledgeId(ks), knowledgeCursor: ks ? ((ks.queue || []).length ? Math.min(Math.max(0, Number(ks.cursor) || 0), ks.queue.length - 1) : 0) : 0, modal: ui.modal ? ui.modal.type : null, state: JSON.parse(JSON.stringify(state)), quizUI: { responded: quizUI.responded, result: quizUI.result, selected: quizUI.selected, input: quizUI.input, revealed: quizUI.revealed, noteOpen: quizUI.noteOpen }, theme: { accent: theme.accent, bgVeil: theme.bgVeil, panelAlpha: theme.panelAlpha, hasBg: !!theme.bgImage }, ai: { open: ai.open, tab: ai.tab, hasKey: !!ai.key, busy: ai.busy, messages: ai.messages.length, blocked: ai.blocked, popupOpen: !!(aiPopup && !aiPopup.closed) } };
     }
   };
 })();
