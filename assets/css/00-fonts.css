@@ -1,3 +1,8 @@
+/* ==========================================================================
+   [样式 00] 离线内嵌字体（Instrument Sans / Instrument Serif / Noto Serif SC）
+   内容：以 Base64 WOFF2 形式内嵌网页字体，保证断网环境排版一致。
+   修改方式：一般无需修改；如需更换全局字体族，去 01-base.css 修改 --font-sans / --font-serif。
+   ========================================================================== */
 /* 内嵌字体（Instrument Sans / Instrument Serif / Noto Serif SC），离线可用。 */
 @font-face {
   font-family: "Instrument Sans";

@@ -1,0 +1,528 @@
+/* ==========================================================================
+   [样式 09] 品牌公差上下偏差标（.tol-dev）+ 阴湿监督模式暗黑视觉系统
+   内容：国标堆叠公差标(.tol-dev)、阴湿监督三处快捷开关(.nav-yinshi/.focus-yinshi/.theme-yinshi-card)、
+         低语条(.yinshi-whisper)以及完整的 body.yinshi-mode 暗黑曜石红配色覆盖（工程图保留浅白底）。
+   修改方式：想改暗黑模式高亮色或背景深度，同步调整本文件与 js/03-theme.js 中的 darkVars。
+   ========================================================================== */
+/* ---------- 1.12: 公差 60⁺⁴⁰₀ 品牌公差标 + 阴湿监督模式（暗黑系，零损耗切回原主题） ---------- */
+.tol-dev {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  margin-left: 2px;
+  font-size: .56em;
+  line-height: .96;
+  font-weight: 600;
+  letter-spacing: 0;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+  transform: translateY(-0.08em);
+}
+.tol-dev sup,
+.tol-dev sub {
+  position: static;
+  font-size: 1em;
+  line-height: .96;
+  vertical-align: baseline;
+}
+.sidebar .brand-scope {
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+/* 侧栏 / 移动端 / 顶栏 阴湿监督快捷开关 */
+.nav-yinshi-pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--surface-strong);
+  color: var(--muted);
+  font: 600 11px/1 var(--font-sans);
+  transition: background-color .15s ease, color .15s ease;
+}
+.nav-yinshi.is-on {
+  color: var(--accent-ink-strong);
+  background: var(--accent-soft);
+}
+.nav-yinshi.is-on .nav-ico { color: var(--accent); }
+.nav-yinshi.is-on .nav-yinshi-pill {
+  background: var(--accent);
+  color: #fff;
+}
+.focus-yinshi {
+  flex: none;
+  gap: 5px;
+}
+.focus-yinshi svg { width: 15px; height: 15px; }
+.focus-yinshi.is-on {
+  color: var(--accent-ink-strong);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+@media (max-width: 760px) {
+  .focus-yinshi > span { display: none; }
+}
+
+/* 主题外观弹窗中的独立开关卡片 */
+.theme-yinshi-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  transition: border-color .18s ease, background-color .18s ease;
+}
+.theme-yinshi-card.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.theme-yinshi-copy { min-width: 0; }
+.theme-yinshi-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.theme-yinshi-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 15px/1.3 var(--font-sans);
+  color: var(--text);
+}
+.theme-yinshi-head svg { width: 16px; height: 16px; color: var(--accent); }
+.theme-yinshi-copy p {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.theme-yinshi-copy strong { color: var(--text); }
+.yinshi-switch {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--control);
+  border-radius: 999px;
+  background: #d5dad8;
+  cursor: pointer;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.yinshi-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .2);
+  transition: transform .18s var(--ease-out);
+}
+.yinshi-switch.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.yinshi-switch.is-on .yinshi-switch-thumb {
+  transform: translateX(20px);
+}
+
+/* 阴湿监督低语条 & 反馈台词 */
+.yinshi-whisper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  border-left: 2.5px solid var(--accent);
+  background: rgba(201, 59, 82, .10);
+  color: #dbc2cb;
+  font-size: 12.5px;
+  line-height: 1.48;
+}
+.yinshi-whisper svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--accent-ink-strong);
+  opacity: .9;
+}
+.yinshi-fb-quote {
+  margin-bottom: 6px;
+  color: #f3c6cf;
+  font-weight: 500;
+}
+body.yinshi-mode .feedback.is-correct .yinshi-fb-quote {
+  color: #a9ebc2;
+}
+
+@media (min-width: 761px) {
+  body.yinshi-mode .focus-shell .q-card .yinshi-whisper {
+    margin-bottom: 8px;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  body.yinshi-mode .q-card.has-stem-img.has-opt-imgs .options.is-img-grid .option-media {
+    max-height: clamp(92px, calc((100vh - 365px) / 2), 205px);
+  }
+  body.yinshi-mode .q-card.is-multi.has-stem-img.has-opt-imgs .options.is-img-grid .option-media {
+    max-height: clamp(82px, calc((100vh - 432px) / 2), 185px);
+  }
+  body.yinshi-mode .q-card.has-stem-img:not(.has-opt-imgs):not(.has-row-opts) .q-figure img {
+    max-height: clamp(140px, calc(100vh - 425px), 315px);
+  }
+  body.yinshi-mode .q-card.is-multi.has-stem-img:not(.has-opt-imgs):not(.has-row-opts) .q-figure img {
+    max-height: clamp(128px, calc(100vh - 468px), 290px);
+  }
+}
+
+/* ---------- 阴湿暗黑视觉系统（body.yinshi-mode） ---------- */
+body.yinshi-mode {
+  background-color: #0c0d11;
+  background-image: radial-gradient(ellipse at 18% 0%, rgba(164, 34, 58, .15), transparent 52%),
+                    radial-gradient(ellipse at 85% 100%, rgba(112, 26, 62, .12), transparent 56%);
+  color: var(--text);
+  color-scheme: dark;
+}
+body.yinshi-mode.has-bg {
+  background-color: #0c0d11;
+  background-image: linear-gradient(rgba(10, 10, 16, var(--bg-veil)), rgba(12, 10, 16, var(--bg-veil))), var(--theme-bg);
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+body.yinshi-mode .sidebar,
+body.yinshi-mode .mobile-bar,
+body.yinshi-mode .focus-top {
+  background: rgba(15, 15, 21, .94);
+  border-color: var(--rule);
+}
+body.yinshi-mode.has-bg .sidebar,
+body.yinshi-mode.has-bg .mobile-bar,
+body.yinshi-mode.has-bg .focus-top {
+  background: rgba(15, 15, 21, .84);
+}
+body.yinshi-mode .mobile-sheet {
+  background: #101017;
+}
+body.yinshi-mode .focus-shell {
+  background: transparent;
+}
+body.yinshi-mode .q-card,
+body.yinshi-mode .k-card,
+body.yinshi-mode .panel,
+body.yinshi-mode .active-panel,
+body.yinshi-mode .count-tile,
+body.yinshi-mode .stat-strip,
+body.yinshi-mode .list-panel,
+body.yinshi-mode .summary-panel,
+body.yinshi-mode .empty-panel,
+body.yinshi-mode .rule-panel,
+body.yinshi-mode .quick-progress-panel,
+body.yinshi-mode .k-progress-panel {
+  border-color: var(--border);
+  box-shadow: 0 12px 38px rgba(0, 0, 0, .42), 0 0 0 1px rgba(201, 59, 82, .08);
+}
+
+/* 按钮、表单与输入控件暗黑适配 */
+body.yinshi-mode .btn {
+  background: #1b1a25;
+  border-color: var(--control);
+  color: var(--text);
+}
+body.yinshi-mode .btn:hover:not(:disabled) {
+  background: #242231;
+  border-color: #544d68;
+}
+body.yinshi-mode .btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(201, 59, 82, .28);
+}
+body.yinshi-mode .btn.primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+body.yinshi-mode .btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+body.yinshi-mode .btn.ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, .06);
+  color: var(--text);
+}
+body.yinshi-mode .btn.danger {
+  background: rgba(220, 62, 78, .15);
+  border-color: rgba(220, 62, 78, .42);
+  color: #ff9ba7;
+}
+body.yinshi-mode .icon-btn:hover {
+  background: rgba(255, 255, 255, .07);
+  color: var(--text);
+}
+body.yinshi-mode .select,
+body.yinshi-mode .search-input,
+body.yinshi-mode .fill-input,
+body.yinshi-mode .note-text,
+body.yinshi-mode .quick-pos-input,
+body.yinshi-mode .quick-pos-go,
+body.yinshi-mode .import-text,
+body.yinshi-mode .ai-input,
+body.yinshi-mode .ai-key-input,
+body.yinshi-mode .fav-text-btn,
+body.yinshi-mode .check-toggle {
+  background: #15151e;
+  border-color: var(--control);
+  color: var(--text);
+}
+body.yinshi-mode .fill-input:disabled {
+  background: #1c1b26;
+  color: var(--muted);
+}
+body.yinshi-mode .course-switcher {
+  background: #171622;
+  border-color: var(--border);
+}
+body.yinshi-mode .course-switcher:hover {
+  background: #211e2d;
+  border-color: var(--control);
+}
+body.yinshi-mode .course-switcher-tag,
+body.yinshi-mode .key-hints kbd,
+body.yinshi-mode .kbd-hint,
+body.yinshi-mode .focus-ai .focus-kbd,
+body.yinshi-mode .nav-kbd,
+body.yinshi-mode .import-help code {
+  background: #1d1c28;
+  border-color: var(--control);
+  color: #c3bccd;
+}
+body.yinshi-mode .chapter-item,
+body.yinshi-mode .unit-row,
+body.yinshi-mode .course-row,
+body.yinshi-mode .theme-swatch,
+body.yinshi-mode .theme-custom {
+  background: #161620;
+  border-color: var(--border);
+  color: var(--text);
+}
+body.yinshi-mode .chapter-item:hover,
+body.yinshi-mode .unit-row:hover,
+body.yinshi-mode .course-row:hover,
+body.yinshi-mode .theme-swatch:hover {
+  background: #201d2b;
+  border-color: #4f4662;
+}
+body.yinshi-mode .chapter-item:active {
+  background: #292236;
+}
+body.yinshi-mode .k-peek,
+body.yinshi-mode .phase-guide {
+  background: #181722;
+  border: 1px solid var(--border);
+}
+body.yinshi-mode .know-panel .pill-teal {
+  background: var(--pill-teal-bg);
+  color: var(--pill-teal-ink);
+}
+body.yinshi-mode .q-row:hover {
+  background: rgba(255, 255, 255, .04);
+}
+body.yinshi-mode .fav-text-btn:hover {
+  background: #22202e;
+  border-color: #554c68;
+  color: var(--text);
+}
+body.yinshi-mode .theme-custom input[type="color"] {
+  background: #1b1a25;
+  border-color: var(--control);
+}
+body.yinshi-mode .unit-row.is-active,
+body.yinshi-mode .course-row.is-active,
+body.yinshi-mode .theme-swatch.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+body.yinshi-mode .nav-item:hover {
+  background: rgba(255, 255, 255, .05);
+}
+body.yinshi-mode .nav-item[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink-strong);
+}
+
+/* 选项卡片与正确/错误状态 */
+body.yinshi-mode .option {
+  background: #161620;
+  border-color: var(--border);
+  color: var(--text);
+}
+body.yinshi-mode .option:hover:not(:disabled) {
+  background: #1e1c2a;
+  border-color: #5b4960;
+}
+body.yinshi-mode .option-key {
+  background: #1f1e2c;
+  border-color: var(--control);
+  color: #b7b0c2;
+}
+body.yinshi-mode .option.is-picked {
+  background: rgba(201, 59, 82, .16);
+  border-color: var(--accent);
+}
+body.yinshi-mode .option.is-correct {
+  background: rgba(34, 128, 76, .18);
+  border-color: #369e63;
+}
+body.yinshi-mode .option.is-correct .option-key {
+  background: #2c8a55;
+  border-color: #2c8a55;
+  color: #fff;
+}
+body.yinshi-mode .option.is-correct .option-mark {
+  color: #66dc98;
+}
+body.yinshi-mode .option.is-wrong {
+  background: rgba(214, 58, 76, .20);
+  border-color: #d64558;
+}
+body.yinshi-mode .option.is-wrong .option-key {
+  background: #c53044;
+  border-color: #c53044;
+  color: #fff;
+}
+body.yinshi-mode .option.is-wrong .option-mark {
+  color: #ff8090;
+}
+body.yinshi-mode .options.static .option:hover {
+  background: #161620;
+  border-color: var(--border);
+}
+body.yinshi-mode .options.static .option.is-correct:hover {
+  background: rgba(34, 128, 76, .18);
+  border-color: #369e63;
+}
+body.yinshi-mode .option-zoom {
+  background: rgba(22, 22, 32, .92);
+  border-color: var(--control);
+  color: #d5cedf;
+}
+body.yinshi-mode .option-zoom:hover {
+  background: #282334;
+  color: var(--accent-ink-strong);
+  border-color: var(--accent-line);
+}
+
+/* 反馈区、解析区与弹窗 */
+body.yinshi-mode .feedback.is-correct {
+  background: rgba(29, 102, 62, .22);
+  border: 1px solid rgba(64, 178, 112, .30);
+}
+body.yinshi-mode .feedback.is-correct .feedback-head { color: #7ee3a9; }
+body.yinshi-mode .feedback.is-wrong {
+  background: rgba(176, 38, 56, .20);
+  border: 1px solid rgba(218, 72, 92, .34);
+}
+body.yinshi-mode .feedback.is-wrong .feedback-head { color: #ff8f9e; }
+body.yinshi-mode .feedback-explain-block {
+  border-top-color: rgba(255, 255, 255, .10);
+}
+body.yinshi-mode .feedback-explain,
+body.yinshi-mode .detail-explain {
+  color: #cbc5d4;
+}
+body.yinshi-mode .revision-note {
+  background: rgba(198, 134, 38, .18);
+  color: #f3c87b;
+}
+body.yinshi-mode .modal,
+body.yinshi-mode .ai-float {
+  background: #14141d;
+  border: 1px solid var(--border);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, .68);
+}
+body.yinshi-mode .modal-overlay {
+  background: rgba(5, 5, 10, .72);
+}
+body.yinshi-mode .ai-tab.is-active {
+  background: #252233;
+  color: var(--accent-ink-strong);
+}
+body.yinshi-mode .import-example pre {
+  background: #101018;
+  border-color: var(--border);
+  color: #d7d1e0;
+}
+body.yinshi-mode .toast {
+  background: #231620;
+  color: #f9e6ec;
+  border: 1px solid rgba(201, 59, 82, .45);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .55);
+}
+body.yinshi-mode .tabs {
+  background: #171721;
+}
+body.yinshi-mode .tab[aria-selected="true"] {
+  background: #262233;
+  color: var(--accent-ink-strong);
+}
+body.yinshi-mode .seg {
+  background: #171721;
+}
+body.yinshi-mode .seg button[aria-pressed="true"] {
+  background: #262233;
+  color: var(--accent-ink-strong);
+}
+body.yinshi-mode .q-note-dot {
+  border-color: #161620;
+}
+body.yinshi-mode .local-dot {
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(201, 59, 82, .7);
+}
+
+/* 关键：暗黑模式下为工程图/答案图保留浅白图纸底，确保黑线与红线 100% 清晰可见 */
+body.yinshi-mode .q-figure,
+body.yinshi-mode .detail-image,
+body.yinshi-mode .media-fig {
+  background: #1b1b25;
+  border-color: var(--border);
+}
+body.yinshi-mode .q-figure img,
+body.yinshi-mode .option-media,
+body.yinshi-mode .detail-image img,
+body.yinshi-mode .media-fig img,
+body.yinshi-mode .lightbox-img {
+  background: #f5f5f7;
+  padding: 5px;
+  border-color: rgba(255, 255, 255, .14);
+}
+body.yinshi-mode .media-zoom-tip {
+  background: rgba(201, 59, 82, .18);
+  color: #f6a4b1;
+}
+body.yinshi-mode .lightbox-caption {
+  background: rgba(22, 20, 30, .94);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+body.yinshi-mode .lightbox-close {
+  background: #1e1c29;
+  color: var(--text);
+  border: 1px solid var(--control);
+}

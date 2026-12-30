@@ -1,0 +1,318 @@
+/* ==========================================================================
+   [样式 08] 电脑端与平板端（>=761px）同屏多图刷题布局
+   内容：严格限定在 @media (min-width: 761px / 860px / 980px)，移动端(<=760px)完全不受影响。
+         包含宽屏紧凑刷题顶栏、左右分栏多图布局(.q-stage)、2×2/3×2 选项图网格、选项放大镜(.option-zoom)
+         以及题库详情弹窗的左右分栏(.detail-stage.has-split)。
+   修改方式：想微调多图题图片大小，修改对应规则里的 clamp(..., 100vh - xxx, ...) 即可。
+   ========================================================================== */
+/* ---------- 1.11: 电脑端与平板端同屏刷题布局（移动端 <=760px 保持不变） ---------- */
+.option-wrap { position: relative; min-width: 0; }
+.option-zoom { display: none; }
+
+@media (min-width: 761px) {
+  /* 刷题页紧凑顶栏与宽屏容器（不影响背知识 .learn-body） */
+  .focus-shell[data-route="cike"] .focus-top,
+  .focus-shell[data-route="quick"] .focus-top {
+    height: 48px;
+    padding: 0 24px;
+  }
+  .focus-shell[data-route="cike"] .focus-body,
+  .focus-shell[data-route="quick"] .focus-body {
+    max-width: 980px;
+    padding: 10px 24px 22px;
+  }
+  .focus-shell[data-route="cike"] .focus-body.is-wide,
+  .focus-shell[data-route="quick"] .focus-body.is-wide {
+    max-width: 1240px;
+  }
+  .focus-shell[data-route="cike"] .study-head,
+  .focus-shell[data-route="quick"] .quick-head {
+    margin-bottom: 8px;
+  }
+  .focus-shell[data-route="cike"] .study-status {
+    margin-top: 5px;
+    font-size: 12.5px;
+  }
+  .focus-shell[data-route="quick"] .quick-topline {
+    margin-bottom: 5px;
+    font-size: 12.5px;
+  }
+  .focus-shell[data-route="cike"] .q-card,
+  .focus-shell[data-route="quick"] .q-card {
+    padding: 16px 24px 18px;
+  }
+  .focus-shell[data-route="cike"] .q-card-top,
+  .focus-shell[data-route="quick"] .q-card-top {
+    margin-bottom: 6px;
+  }
+  .focus-shell[data-route="cike"] .q-meta,
+  .focus-shell[data-route="quick"] .q-meta {
+    padding-top: 2px;
+    font-size: 12.5px;
+  }
+  .focus-shell[data-route="cike"] .q-fav,
+  .focus-shell[data-route="cike"] .q-note-btn,
+  .focus-shell[data-route="quick"] .q-fav,
+  .focus-shell[data-route="quick"] .q-note-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .focus-shell[data-route="cike"] .q-text,
+  .focus-shell[data-route="quick"] .q-text {
+    font-size: 18px;
+    line-height: 1.48;
+    margin-bottom: 12px;
+  }
+  .focus-shell[data-route="cike"] .q-card .option,
+  .focus-shell[data-route="quick"] .q-card .option {
+    min-height: 46px;
+    padding: 9px 14px;
+    font-size: 15px;
+    line-height: 1.48;
+  }
+  .focus-shell[data-route="cike"] .q-card .option-key,
+  .focus-shell[data-route="quick"] .q-card .option-key {
+    width: 26px;
+    height: 26px;
+  }
+  .focus-shell[data-route="cike"] .multi-actions,
+  .focus-shell[data-route="quick"] .multi-actions {
+    margin-top: 10px;
+  }
+  .focus-shell[data-route="cike"] .multi-actions .btn,
+  .focus-shell[data-route="quick"] .multi-actions .btn {
+    min-height: 38px;
+    padding: 0 20px;
+  }
+  .focus-shell[data-route="cike"] .feedback,
+  .focus-shell[data-route="quick"] .feedback {
+    margin-top: 12px;
+    padding: 12px 16px;
+  }
+  .focus-shell[data-route="cike"] .feedback-actions,
+  .focus-shell[data-route="quick"] .feedback-actions {
+    margin-top: 10px;
+  }
+  .focus-shell[data-route="quick"] .quick-pager {
+    margin-top: 10px;
+  }
+  .focus-shell[data-route="cike"] .key-hints,
+  .focus-shell[data-route="quick"] .key-hints {
+    margin-top: 8px;
+    font-size: 11.5px;
+  }
+
+  /* 选项多列自适应网格（刷题卡片与题目详情弹窗共用） */
+  .options.is-judge-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .options.is-mini-grid {
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    gap: 8px;
+  }
+  .options.is-mini-grid .option {
+    padding: 9px 12px;
+    gap: 8px;
+  }
+  .options.is-mini-grid .option-mark {
+    width: 18px;
+    height: 18px;
+  }
+  .options.is-short-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px 10px;
+  }
+  .options.is-img-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .options.is-img-grid .option-wrap {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .options.is-img-grid .option {
+    height: 100%;
+  }
+  .options.is-img-grid .option.is-img-only {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 34px;
+    min-height: 112px;
+    gap: 0;
+  }
+  .options.is-img-grid .option.is-img-only .option-key {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    width: 24px;
+    height: 24px;
+  }
+  .options.is-img-grid .option.is-img-only .option-mark {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 20px;
+    height: 20px;
+  }
+  .options.is-img-grid .option.is-img-only .option-text {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+  }
+  .options.is-img-grid .option.is-img-only .option-media {
+    margin-top: 0;
+    border: 0;
+    border-radius: 6px;
+    max-width: 100%;
+  }
+  .options.is-img-grid .option.has-media:not(.is-img-only) {
+    align-items: flex-start;
+    padding: 10px 12px;
+  }
+  .options.is-img-grid .option.has-media:not(.is-img-only) .option-media {
+    margin-top: 6px;
+    max-width: 100%;
+  }
+
+  /* 选项配图右下角放大按钮（电脑/平板可见，点击放大不触发答题） */
+  .option-zoom {
+    position: absolute;
+    right: 7px;
+    bottom: 7px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: rgba(255, 255, 255, .92);
+    color: var(--muted);
+    cursor: zoom-in;
+    opacity: .68;
+    transition: opacity .15s ease, color .15s ease, border-color .15s ease, background-color .15s ease;
+  }
+  .option-zoom svg { width: 14px; height: 14px; }
+  .option-wrap:hover .option-zoom,
+  .option-zoom:focus-visible {
+    opacity: 1;
+    color: var(--accent-ink-strong);
+    border-color: var(--accent-line);
+    background: #fff;
+  }
+
+  /* 题干图与选项图的同屏自适应高度（含竖屏平板 761-979px） */
+  .q-card .q-figure {
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    gap: 5px;
+  }
+  .q-card .q-figure figcaption {
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  /* 无题干图 + 选项配图：2x2 大图网格 */
+  .q-card:not(.has-stem-img).has-opt-imgs .options.is-img-grid .option-media {
+    max-height: clamp(120px, calc((100vh - 320px) / 2), 235px);
+  }
+  /* 竖屏平板（761-979px）：题干图在上 + 2x2 选项图在下，一屏收齐 */
+  .q-card.has-stem-img.has-opt-imgs .q-figure img {
+    max-height: clamp(120px, 26vh, 260px);
+  }
+  .q-card.has-stem-img.has-opt-imgs .options.is-img-grid .option-media {
+    max-height: clamp(92px, 17vh, 178px);
+  }
+  /* 有题干图 + 文字选项：题干大图居上 + 下方 1 行或 2 行网格选项 */
+  .q-card.has-stem-img:not(.has-opt-imgs).has-row-opts .q-figure img {
+    max-height: clamp(180px, calc(100vh - 335px), 390px);
+  }
+  .q-card.has-stem-img:not(.has-opt-imgs):not(.has-row-opts) .q-figure img {
+    max-height: clamp(150px, calc(100vh - 395px), 330px);
+  }
+  .q-card.is-multi.has-stem-img:not(.has-opt-imgs):not(.has-row-opts) .q-figure img {
+    max-height: clamp(135px, calc(100vh - 440px), 305px);
+  }
+
+  /* 题库 / 错题本详情弹窗同屏优化 */
+  .modal.wide { width: min(940px, 100%); }
+  .modal.wide .detail-image { padding: 12px; margin-bottom: 12px; }
+  .modal.wide .detail-image img { max-height: 230px; }
+  .options.static .option { min-height: 42px; padding: 8px 12px; font-size: 14.5px; }
+  .options.static.is-img-grid .option.is-img-only { min-height: 102px; padding: 8px 34px; }
+  .options.static.is-img-grid .option-media { max-height: 150px; }
+}
+
+@media (min-width: 860px) {
+  /* 题库 / 错题本详情弹窗中，多图题同样采用左右分栏，打开弹窗一屏看全 */
+  .modal.wide .detail-stage.has-split {
+    display: grid;
+    grid-template-columns: minmax(240px, 39%) minmax(0, 1fr);
+    gap: 12px;
+    align-items: stretch;
+  }
+  .modal.wide .detail-stage.has-split .detail-image {
+    margin: 0;
+    height: 100%;
+    align-items: center;
+  }
+  .modal.wide .detail-stage.has-split .detail-image img {
+    max-height: 280px;
+  }
+  .modal.wide .detail-stage.has-split .options.static.is-img-grid .option-media {
+    max-height: 128px;
+  }
+}
+
+@media (min-width: 980px) {
+  /* 桌面与横屏平板：题干图 + 选项图采用左右分栏（左题干图、右 2x2/3x2 选项图） */
+  .q-card.has-stem-img.has-opt-imgs .q-stage {
+    display: grid;
+    grid-template-columns: minmax(300px, 43%) minmax(0, 1fr);
+    gap: 16px;
+    align-items: stretch;
+  }
+  .q-card.has-stem-img.has-opt-imgs .q-figure {
+    margin: 0;
+    padding: 12px;
+    justify-content: center;
+    height: 100%;
+  }
+  .q-card.has-stem-img.has-opt-imgs .q-figure img {
+    max-height: clamp(200px, calc(100vh - 290px), 440px);
+  }
+  .q-card.has-stem-img.has-opt-imgs .q-stage-main {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+  }
+  .q-card.has-stem-img.has-opt-imgs .options.is-img-grid {
+    flex: 1;
+  }
+  .q-card.has-stem-img.has-opt-imgs .options.is-img-grid .option-media {
+    max-height: clamp(102px, calc((100vh - 335px) / 2), 215px);
+  }
+  .q-card.is-multi.has-stem-img.has-opt-imgs .options.is-img-grid .option-media {
+    max-height: clamp(92px, calc((100vh - 385px) / 2), 195px);
+  }
+  .q-card:not(.has-stem-img) .options.is-img-grid[data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* 5-6 个短文字选项或 5-6 张选项图在横屏平板与桌面均自动 3 列排布，控制在 2 行内 */
+  .options.is-short-grid.is-compact-3col {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .options.is-img-grid[data-count="5"],
+  .options.is-img-grid[data-count="6"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+

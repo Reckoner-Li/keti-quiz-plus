@@ -1,0 +1,86 @@
+/* ==========================================================================
+   [样式 04] 背知识卡片、滚动刷题中心与章节起步弹窗
+   内容：背知识卡片(.k-card/.k-points/.k-tip)、首页知识预览(.k-peek)、滚动中心(.roll-grid)、
+         章节弹窗双栏入口(.cat-start-grid)与学习数据页知识点进度条(.k-progress-panel)。
+   修改方式：改背知识文字行距/字号看 .k-title 与 .k-points li。
+   ========================================================================== */
+/* ---------- 背知识 (learn) ---------- */
+.learn-page { max-width: 980px; }
+.learn-scope-select { max-width: 100%; }
+.learn-progress { margin-bottom: 16px; }
+.learn-progress-top { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.learn-progress-top strong { margin-right: 8px; color: var(--text); font-weight: 600; }
+.learn-progress-total { color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.learn-bar { height: 8px; background: var(--accent-line); }
+.k-card { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 28px 32px 30px; animation: cardIn .2s var(--ease-out); }
+.k-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 14px; }
+.k-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 9px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.k-meta .sep { width: 3px; height: 3px; border-radius: 50%; background: #b9c3be; display: inline-block; }
+.k-counter { font-size: 13px; line-height: 1.5; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.k-title { margin: 0 0 18px; font: 600 28px/1.38 var(--font-sans); letter-spacing: -.015em; color: var(--text); overflow-wrap: anywhere; }
+.k-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.k-points li { position: relative; padding-left: 20px; font-size: 16px; line-height: 1.85; color: var(--text); overflow-wrap: anywhere; }
+.k-points li::before { content: ""; position: absolute; left: 3px; top: .82em; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); transform: translateY(-50%); }
+.k-tip { margin-top: 20px; background: var(--surface); border-radius: var(--radius-inner); padding: 14px 16px; }
+.k-tip-label { display: block; margin-bottom: 4px; font: 600 13px/1.4 var(--font-sans); color: var(--accent-ink-strong); }
+.k-tip p { margin: 0; font-size: 14px; line-height: 1.72; color: var(--muted); }
+.k-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.k-actions .btn.primary { min-width: 168px; }
+.k-hint { flex: 1 1 220px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.k-lead { max-width: 680px; font-size: 15px; line-height: 1.75; color: var(--muted); }
+.k-done .k-title { margin-bottom: 10px; }
+.k-done-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 20px; padding: 16px 18px; background: var(--surface); border-radius: var(--radius-inner); }
+.k-done-stats > div { min-width: 0; }
+.k-done-stats span { display: block; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.k-done-stats strong { display: block; margin-top: 3px; font: 400 26px/1.2 var(--font-sans); letter-spacing: -.01em; color: var(--text); font-variant-numeric: tabular-nums; }
+.k-done-stats small { margin-left: 3px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.learn-hints { margin-top: 14px; }
+.k-peek { margin-top: 16px; padding: 14px 16px; border-radius: var(--radius-inner); background: #f5faf8; }
+.k-peek-meta { margin-bottom: 4px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.k-peek-title { font: 600 18px/1.4 var(--font-sans); color: var(--text); }
+.k-peek-text { margin-top: 6px; font-size: 14px; line-height: 1.7; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.learn-focus .focus-tool { padding: 0 12px; }
+.learn-track.track-dense { gap: 3px; }
+.learn-track.track-dense .pip { min-width: 2px; }
+.learn-body .k-card { padding: 26px 32px 30px; }
+.know-panel .active-actions { margin-top: auto; padding-top: 18px; }
+.know-panel .learn-bar { margin-bottom: 0; }
+.know-panel .pill-teal { background: #fff; color: var(--accent-ink-strong); }
+
+/* ---------- 滚动刷题 hub & home teaser ---------- */
+.roll-teaser { height: 100%; padding: 24px; }
+.roll-mini-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.roll-mini-sub { margin-bottom: 14px; font-size: 14px; line-height: 1.65; color: var(--muted); }
+.roll-mini-sub strong { color: var(--text); font-weight: 500; }
+.roll-mini-desc { margin-top: 12px; font-size: 13px; line-height: 1.68; color: var(--muted); }
+.roll-mini-desc strong { color: var(--text); font-weight: 600; }
+.roll-mini-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: auto; padding-top: 16px; }
+.roll-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); align-items: stretch; }
+.roll-grid > div > .panel, .roll-grid > div > .active-panel { height: 100%; }
+.roll-grid .span-12 { grid-column: span 12; }
+.roll-page .chapter-panel { margin-top: 0; }
+
+/* ---------- category modal: knowledge first ---------- */
+.cat-start-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.cat-start-box { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 18px; border-radius: var(--radius-inner); background: var(--surface); }
+.cat-start-box.cat-know-box { background: var(--surface-strong); }
+.cat-start-label { font: 600 12px/1.4 var(--font-sans); color: var(--accent-ink-strong); letter-spacing: .01em; }
+.cat-start-box:not(.cat-know-box) .cat-start-label { color: var(--muted); }
+.cat-start-box h3 { font: 600 16px/1.4 var(--font-sans); color: var(--text); }
+.cat-start-box p { flex: 1; font-size: 13px; line-height: 1.65; color: var(--muted); }
+.cat-start-box .btn { align-self: flex-start; margin-top: 6px; white-space: normal; text-align: center; }
+.cat-section-title { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 0; }
+.cat-section-title span { font: 600 14px/1.4 var(--font-sans); color: var(--text); }
+.cat-section-title small { font-size: 12px; line-height: 1.5; color: var(--muted); }
+
+/* ---------- stats: knowledge progress strip ---------- */
+.k-progress-panel { display: flex; align-items: center; gap: 20px; margin-bottom: var(--gap); padding: 16px 22px; border-radius: var(--radius-card); background: var(--panel-soft); }
+.k-progress-copy { flex: none; min-width: 0; }
+.k-progress-copy h2 { font: 600 15px/1.4 var(--font-sans); color: var(--text); }
+.k-progress-copy p { margin-top: 2px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.k-progress-copy strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.k-progress-bar { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 90px; }
+.k-progress-bar .bar-track { flex: 1; height: 8px; background: var(--accent-line); }
+.k-progress-bar span { font-size: 13px; line-height: 1.5; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.k-progress-panel .btn { flex: none; }
+
